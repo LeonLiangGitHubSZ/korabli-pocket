@@ -21,11 +21,13 @@ export function ellipse(d: Dispersion, km: number, maxKm: number): [number, numb
   return [h, h * verticalRatio(d, x, maxKm)];
 }
 
-/** “78 + 6.9 × 距离” */
-export const formulaText = (d: Dispersion) => `${num(d.h0, 1)} + ${num(d.hk, 2)} × 距离`;
+/** 水平散布公式（浩舰的写法）：“6.9×R+78”，R 是距离（km） */
+export const formulaText = (d: Dispersion) => `${num(d.hk, 2)}×R+${num(d.h0, 1)}`;
 
-/** “0.2 → 0.6 → 0.8” */
-export const ratioText = (d: Dispersion) => d.v.map((x) => num(x, 3)).join(" → ");
+/** 垂直系数（浩舰的写法）：“0.2~0.6(R=50%)~0.8”——0 km、最大射程的 50% 处、最大射程时的系数 */
+export const ratioParts = (d: Dispersion) =>
+  [`${num(d.v[0], 3)}~${num(d.v[1], 3)}`, `(R=${num(d.delim * 100, 0)}%)`, `~${num(d.v[2], 3)}`] as const;
+export const ratioText = (d: Dispersion) => ratioParts(d).join("");
 
 /** 表格里要列的距离：常用距离（不超过最大射程）+ 最大射程 */
 export function sampleDistances(maxKm: number, steps: number[]): number[] {

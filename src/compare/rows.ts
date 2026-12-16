@@ -1,7 +1,7 @@
 // 对比表的行定义：每行一个取值函数，better 表示数值越大（hi）还是越小（lo）越好
 import type { ArmorKey, Consumable, Dispersion, HitLocation, SecondaryGroup, Shell, Ship } from "../data/types";
-import { ellipse } from "../lib/dispersion";
-import { num, tierLabel } from "../lib/format";
+import { ellipse, formulaText, ratioParts } from "../lib/dispersion";
+import { num, signed, tierLabel } from "../lib/format";
 
 export interface Cell {
   /** 用来比较“谁最好”的数值 */
@@ -27,9 +27,9 @@ export interface Section {
 
 const n = (v: number | undefined, digits = 2): Cell | null => (v == null ? null : { v, text: num(v, digits) });
 
-/** 表格格子很窄（4 艘船要放得下一屏）：短公式自己分两行 */
-const formulaCell = (d: Dispersion) => `${num(d.h0, 1)} +\n${num(d.hk, 2)}×km`;
-const ratioCell = (d: Dispersion) => `${num(d.v[0], 3)}→${num(d.v[1], 3)}\n→${num(d.v[2], 3)}`;
+/** 散布公式按浩舰的写法；表格格子很窄（4 艘船要放得下一屏），水平公式分两行、垂直系数分三行 */
+const formulaCell = (d: Dispersion) => formulaText(d).replace("+", "\n+");
+const ratioCell = (d: Dispersion) => ratioParts(d).join("\n");
 
 /** 能直接碾压（overmatch）这块板的最小口径：口径 > 厚度 × 14.3 */
 export const overmatchCaliber = (mm: number) => Math.floor(mm * 14.3) + 1;
@@ -52,10 +52,6 @@ function hlCell(s: Ship, k: HitLocation): Cell | null {
   return v == null ? null : { v, text: hlText(v) };
 }
 
-/** 核心区顶部相对水线：水线上 4.1 / 水线下 1.6 / 齐平 */
-export const citTopText = (top: number, unit = "") =>
-  Math.abs(top) < 0.05 ? "齐平水线" : top > 0 ? `水线上 ${num(top, 1)}${unit}` : `水线下 ${num(-top, 1)}${unit}`;
-
 /** 副炮按组列数值（一组一行）；各组数值都一样时才参与比较 */
 function perGroup(s: Ship, f: (g: SecondaryGroup) => number | undefined, digits = 1): Cell | null {
   const vals = s.sec?.groups.map(f);
@@ -68,7 +64,11 @@ function perGroup(s: Ship, f: (g: SecondaryGroup) => number | undefined, digits 
 function secDisp(s: Ship, f: (d: Dispersion) => string): Cell | null {
   if (!s.sec) return null;
   if (s.sec.disp) return { text: f(s.sec.disp) };
-  const lines = s.sec.groups.map((g) => (g.disp ? `${g.cal}: ${f(g.disp)}` : null)).filter(Boolean);
+  const lines = s.sec.groups.map((g) => {
+    if (!g.disp) return null;
+    const t = f(g.disp);
+    return t.includes("\n") ? `${g.cal}:\n${t}` : `${g.cal}: ${t}`;
+  }).filter(Boolean);
   return lines.length ? { text: lines.join("\n") } : null;
 }
 
@@ -123,8 +123,8 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "炮塔正面", get: (s) => n(s.armor.turret?.front, 0), better: "hi" },
         { label: "炮座", get: (s) => n(s.armor.turret?.barbette ?? s.armor.barbette?.at(-1), 0), better: "hi" },
         {
-          label: "核心区顶 m",
-          get: (s) => { const c = s.armor.cit; return c ? { v: c.top, text: citTopText(c.top) } : null; },
+          label: "核心区高度 m",
+          get: (s) => { const c = s.armor.cit; return c ? { v: c.top, text: signed(c.top) } : null; },
           better: "lo",
         },
         { label: "核心区长 m", get: (s) => n(s.armor.cit?.len, 0) },
@@ -156,7 +156,7 @@ export function buildSections(maxSlots: number): Section[] {
         },
         {
           label: "垂直系数",
-          get: (s) => { const d = s.main?.dispF; return d ? { text: ratioCell(d), sub: `转折在 ${num(d.delim * 100, 0)}% 射程` } : null; },
+          get: (s) => { const d = s.main?.dispF; return d ? { text: ratioCell(d) } : null; },
         },
         {
           label: "10 km 水平散布 m",

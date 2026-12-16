@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Dispersion } from "../data/types";
-import { ellipse, formulaText, horizontal, sampleDistances, verticalRatio } from "./dispersion";
+import { ellipse, formulaText, horizontal, ratioText, sampleDistances, verticalRatio } from "./dispersion";
 
 // 大和：minRadius 2.6、idealRadius 9.5、idealDistance 1000 → h0 = 78、hk = 6.9
 const yamato: Dispersion = { h0: 78, hk: 6.9, v: [0.2, 0.6, 0.8], delim: 0.5, taper: 5 };
@@ -22,7 +22,9 @@ describe("dispersion", () => {
     expect(v).toBeCloseTo(147 * (0.2 + 0.4 * (10 / 13.315)));
   });
   it("文字和取样距离", () => {
-    expect(formulaText(yamato)).toBe("78 + 6.9 × 距离");
+    // 和浩舰的写法一致：6.9xR+78、0.2~0.6(R=50%)~0.8
+    expect(formulaText(yamato)).toBe("6.9×R+78");
+    expect(ratioText(yamato)).toBe("0.2~0.6(R=50%)~0.8");
     expect(sampleDistances(26.63, [5, 10, 15, 20])).toEqual([5, 10, 15, 20, 26.63]);
     expect(sampleDistances(15.2, [5, 10, 15, 20])).toEqual([5, 10, 15.2]);
   });

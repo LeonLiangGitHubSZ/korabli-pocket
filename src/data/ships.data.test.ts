@@ -54,8 +54,15 @@ describe("新增数据", () => {
     expect(cell("上层建筑血量", "PRSC540_Moonsund_1965")?.text).toBe("5000");
   });
 
-  it("大和：核心区顶在水线上 4.1 m，10 km 水平散布 147 m", () => {
-    expect(cell("核心区顶 m", "PJSB018_Yamato_1944")?.text).toBe("水线上 4.1");
+  it("核心区高度带正负号（和浩舰的核心高度一致）：大和 +4.1、印第安纳 −1.6、莫昂宗德 0", () => {
+    expect(cell("核心区高度 m", "PJSB018_Yamato_1944")?.text).toBe("+4.1");
+    expect(cell("核心区高度 m", "PASB309_Indiana")?.text).toBe("−1.6");
+    expect(cell("核心区高度 m", "PRSC540_Moonsund_1965")?.text).toBe("0");
+  });
+
+  it("大和：散布公式按浩舰的写法，10 km 水平散布 147 m", () => {
+    expect(cell("水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("6.9×R\n+78");
+    expect(cell("垂直系数", "PJSB018_Yamato_1944")?.text).toBe("0.2~0.6\n(R=50%)\n~0.8");
     expect(cell("10 km 水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("147");
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, avg, int, num, pct, tierLabel } from "./format";
+import { ago, avg, int, num, pct, signed, tierLabel } from "./format";
 
 describe("format", () => {
   it("num 去掉多余的小数", () => {
@@ -8,6 +8,12 @@ describe("format", () => {
     expect(num(1.236)).toBe("1.24");
     expect(num(undefined)).toBe("—");
     expect(num(Number.NaN)).toBe("—");
+  });
+  it("signed 带正负号，接近 0 时写 0", () => {
+    expect(signed(4.1)).toBe("+4.1");
+    expect(signed(-1.6)).toBe("−1.6");
+    expect(signed(-0.04)).toBe("0");
+    expect(signed(0)).toBe("0");
   });
   it("int 千位分隔", () => {
     expect(int(122306207)).toBe("122,306,207");

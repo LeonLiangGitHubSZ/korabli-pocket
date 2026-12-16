@@ -19,7 +19,7 @@ export function AboutPage({ store }: { store: ShipStore }) {
           <div className="kv-row"><span className="l">网页版本</span><span>{__APP_VERSION__}</span></div>
         </div>
         <div className="tools">
-          <button className="ghost sm" onClick={async () => {
+          <button className="btn lg" onClick={async () => {
             setCheck("检查中…");
             const r = await checkForUpdate();
             setCheck(r === "update" ? "发现新版本，正在下载，稍后页面顶部会提示更新" : r === "latest" ? "已是最新版本" : "当前环境不支持离线缓存（用浏览器直接打开时正常）");
@@ -35,6 +35,7 @@ export function AboutPage({ store }: { store: ShipStore }) {
           <li>舰船参数：俄服客户端的游戏参数（GameParams）和船体伤害判定盒（算核心区位置），社区仓库 DDFantasyV/MK_RU_Data 每个版本拆包；数值按游戏代码里的公式换算成港口显示值。</li>
           <li>中文名称：DDFantasyV/Korabli_localization_chs（Apache-2.0）。</li>
           <li>装甲材质名表、港口数值换算公式、散布算法、模型尺寸换算：landaire/wows-toolkit（MIT）。</li>
+          <li>弹道模型（落弹时间、穿甲弹穿深）：jcw780/wows_shell（MIT）。</li>
           <li>俄文船名、战绩：俄服官网接口 vortex.korabli.su。</li>
           <li>PR 期望值：wows-numbers（国际服数据，俄服独有的船没有）。</li>
           <li>单船榜：yuyuko（只含它收录的账号，不是全服）。</li>

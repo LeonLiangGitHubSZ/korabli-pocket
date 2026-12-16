@@ -8,6 +8,13 @@ export function num(v: number | null | undefined, digits = 2): string {
   return String(Number(v.toFixed(digits)));
 }
 
+/** 带正负号：+4.1 / −1.6 / 0（核心区高度这类相对水线的数值） */
+export function signed(v: number, digits = 1): string {
+  const t = num(Math.abs(v), digits);
+  if (t === "0") return "0";
+  return v > 0 ? `+${t}` : `−${t}`;
+}
+
 /** 千位分隔：122306207 → 122,306,207 */
 export function int(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "—";

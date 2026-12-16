@@ -1,13 +1,14 @@
-// 单船详情：船体（分区血量、弹射起步）、装甲（核心区位置、逐块厚度）、武器（散布公式）、作战指令、消耗品
+// 单船详情：船体（分区血量、弹射起步）、装甲（核心区位置、逐块厚度）、武器（散布公式、弹道）、作战指令、消耗品
 import type { ReactNode } from "react";
 import { Sheet } from "../components/Sheet";
 import { ShipName } from "../components/ShipName";
 import { loadPlates, useAsync } from "../data/load";
 import type { ArmorKey, Dispersion, HitLocation, Plate, Rage, Shell, Ship } from "../data/types";
+import { apPen, distanceColumns, hasBallistics } from "../lib/ballistics";
 import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
-import { int, num } from "../lib/format";
+import { int, num, signed } from "../lib/format";
 import { ConsSlot } from "./Consumables";
-import { citTopText, heDpm, hlText, overmatchCaliber } from "./rows";
+import { heDpm, hlText, overmatchCaliber } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
@@ -36,6 +37,7 @@ function Grid({ items }: { items: [string, ReactNode][] }) {
 function shellLines(x: Shell): string[] {
   const out = [`伤害 ${x.dmg}`, `初速 ${x.v} m/s`, `弹重 ${num(x.mass, 1)} kg`];
   if (x.pen) out.push(`穿深 ${x.pen} mm`);
+  if (x.type === "AP" && x.krupp > 0 && hasBallistics(x)) out.push(`出膛穿深 ${Math.round(apPen(x, x.v))} mm`);
   if (x.fire) out.push(`点火 ${num(x.fire, 1)}%`);
   if (x.type === "AP") {
     out.push(`Krupp ${x.krupp}`);
@@ -50,25 +52,48 @@ function shellLines(x: Shell): string[] {
 /** 装甲类别：这一类所有板的厚度，从薄到厚 */
 const armorText = (v: number[]) => v.join(" / ");
 
-/** 散布公式 + 几个距离的散布表 */
-function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf }: { d: Dispersion; maxKm: number; steps: number[]; sigma?: number; sigmaHalf?: number }) {
-  const rows = sampleDistances(maxKm, steps).map((km) => [km, ...ellipse(d, km, maxKm)] as const);
+/** 散布公式 + 几个距离的散布表；主炮（传了 shells）再按距离列出落弹时间和穿甲弹穿深 */
+function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf, shells }: {
+  d: Dispersion; maxKm: number; steps: number[]; sigma?: number; sigmaHalf?: number; shells?: Shell[];
+}) {
+  const kms = sampleDistances(maxKm, steps);
+  const cols = shells ? distanceColumns(shells, kms) : [];
+  const pct = num(d.delim * 100, 0);
   return (
     <>
       <Grid items={[
-        ["水平散布", `${formulaText(d)}（km）m`],
-        ["垂直系数", `${ratioText(d)}（0 km → ${num(d.delim * 100, 0)}% 射程 → 最大射程）`],
+        ["水平散布", `${formulaText(d)} m（R 为距离 km）`],
+        ["垂直系数", `${ratioText(d)}（0 km → 最大射程的 ${pct}% 处 → 最大射程；垂直散布 = 水平 × 系数）`],
         ["Sigma", sigma != null ? `${num(sigma)}${sigmaHalf ? `：一半炮弹落在散布圈 ${num(sigmaHalf * 100, 0)}% 半径以内` : ""}` : null],
       ]} />
-      <table className="mini">
-        <thead><tr><th>距离 km</th><th>水平 m</th><th>垂直 m</th></tr></thead>
+      <table className={cols.length > 1 ? "mini wide" : "mini"}>
+        <thead>
+          <tr>
+            <th>距离<br />km</th><th>水平<br />m</th><th>垂直<br />m</th>
+            {cols.map((c) => <th key={c.head}>{c.head}<br />{c.unit}</th>)}
+          </tr>
+        </thead>
         <tbody>
-          {rows.map(([km, h, v]) => (
-            <tr key={km}><td>{num(km, 1)}</td><td>{Math.round(h)}</td><td>{Math.round(v)}</td></tr>
-          ))}
+          {kms.map((km, i) => {
+            const [h, v] = ellipse(d, km, maxKm);
+            return (
+              <tr key={km}>
+                <td>{num(km, 1)}</td><td>{Math.round(h)}</td><td>{Math.round(v)}</td>
+                {cols.map((c) => {
+                  const x = c.vals[i];
+                  return <td key={c.head}>{x == null ? "—" : c.unit === "s" ? x.toFixed(1) : Math.round(x)}</td>;
+                })}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {d.taper ? <p className="muted">{num(d.taper, 1)} km 以内游戏还会再收窄水平散布，实际比公式小。</p> : null}
+      {cols.length ? (
+        <p className="muted">
+          落弹时间是游戏里显示的炮弹飞行时间。AP 穿深是打竖直装甲（装甲带）的穿深，已减去转正角；HE、SAP 的穿深不随距离变化，见下面的炮弹参数。按公开的弹道模型计算，仅供参考。
+        </p>
+      ) : null}
     </>
   );
 }
@@ -171,14 +196,14 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
         ]} />
         {a.cit && (
           <Grid items={[
-            ["核心区顶部", citTopText(a.cit.top, " m")],
-            ["核心区底部", `水线下 ${num(-a.cit.bottom, 1)} m`],
+            ["核心区高度", `${signed(a.cit.top)} m`],
+            ["核心区底部", `${signed(a.cit.bottom)} m`],
             ["核心区长度", `${a.cit.len} m${h.size ? `（船长 ${num(h.size[0], 1)} m）` : ""}`],
           ]} />
         )}
         <p className="muted">
           同一部位有几种厚度的板时全部列出（从薄到厚）。游戏数据里没有每块板的面积，看不出哪块是主体，每块板的名称见下面的逐块装甲。
-          {a.cit ? "核心区位置按游戏的伤害判定盒估算，误差约 ±3%。" : ""}
+          {a.cit ? "核心区高度（顶部）、底部都相对水线：正数在水线上，负数在水线下；按游戏的伤害判定盒估算，误差约 ±3%。" : ""}
           艏艉被碾压口径：主炮口径大于艏艉甲板最薄处的 14.3 倍时，炮弹能直接压穿，不会跳弹。
         </p>
         {a.midFromCit && <p className="muted">这艘船没有单独的中段区域，中段甲板 / 侧板取核心区的数值。</p>}
@@ -199,7 +224,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
           {s.main.dispF ? (
             <>
               <h3>散布</h3>
-              <DispersionBlock d={s.main.dispF} maxKm={s.main.range} steps={[5, 10, 15, 20, 25]} sigma={s.main.sigma} sigmaHalf={s.main.sigmaHalf} />
+              <DispersionBlock d={s.main.dispF} maxKm={s.main.range} steps={[5, 10, 15, 20, 25]} sigma={s.main.sigma} sigmaHalf={s.main.sigmaHalf} shells={s.main.shells} />
             </>
           ) : <Grid items={[["Sigma", num(s.main.sigma)]]} />}
           <h3>炮弹</h3>

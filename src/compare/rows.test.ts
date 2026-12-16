@@ -37,7 +37,7 @@ describe("buildSections", () => {
   it("包含分区血量、弹射起步、核心区位置、散布公式和副炮弹道", () => {
     const labels = (title: string) => buildSections(5).find((s) => s.title.startsWith(title))?.rows.map((r) => r.label) ?? [];
     expect(labels("船体")).toEqual(expect.arrayContaining(["上层建筑血量", "弹射起步", "烟中开火被发现 km"]));
-    expect(labels("装甲")).toEqual(expect.arrayContaining(["核心区顶 m", "核心区长 m", "船长 m"]));
+    expect(labels("装甲")).toEqual(expect.arrayContaining(["核心区高度 m", "核心区长 m", "船长 m"]));
     expect(labels("主炮")).toEqual(expect.arrayContaining(["水平散布 m", "垂直系数", "10 km 水平散布 m"]));
     expect(labels("副炮")).toEqual(expect.arrayContaining(["穿深 mm", "点火 %", "初速 m/s", "水平散布 m", "垂直系数"]));
   });
