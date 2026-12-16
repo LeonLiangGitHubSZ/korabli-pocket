@@ -26,7 +26,12 @@ export function App() {
         <b>Korabli Pocket</b>
         {store && <span className="ver">俄服 {store.data.version.replace("Live ", "")} · {store.data.count} 艘</span>}
       </header>
-      {needUpdate && <button className="update-bar" onClick={() => void applyUpdate()}>有新版本（数据或功能更新），点这里更新</button>}
+      {needUpdate && (
+        <button className="update-bar" onClick={() => void applyUpdate()}>
+          <span>有新版本（数据或功能更新）</span>
+          <span className="btn lg">点这里更新</span>
+        </button>
+      )}
       <main>
         {ships.error && <section className="card">舰船数据读取失败：{ships.error}<br /><button className="ghost sm" onClick={() => location.reload()}>重试</button></section>}
         {!store && !ships.error && <section className="card muted">正在读取舰船数据…</section>}
