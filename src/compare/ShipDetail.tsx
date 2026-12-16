@@ -1,18 +1,24 @@
-// 单船详情：分区装甲、船体、武器、消耗品
+// 单船详情：船体（分区血量、弹射起步）、装甲（核心区位置、逐块厚度）、武器（散布公式）、作战指令、消耗品
 import type { ReactNode } from "react";
 import { Sheet } from "../components/Sheet";
 import { ShipName } from "../components/ShipName";
-import type { ArmorKey, Shell, Ship } from "../data/types";
-import { num } from "../lib/format";
+import { loadPlates, useAsync } from "../data/load";
+import type { ArmorKey, Dispersion, HitLocation, Plate, Rage, Shell, Ship } from "../data/types";
+import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
+import { int, num } from "../lib/format";
 import { ConsSlot } from "./Consumables";
-import { heDpm, overmatchCaliber } from "./rows";
-import { ShipSketch } from "./ShipSketch";
+import { citTopText, heDpm, hlText, overmatchCaliber } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
-  ["belt", "主装甲带（核心区）"], ["armDeck", "装甲甲板"], ["citSide", "核心区侧壁"], ["slope", "倾斜装甲"],
+  ["belt", "核心区装甲带"], ["armDeck", "装甲甲板"], ["citSide", "核心区侧壁"], ["slope", "倾斜装甲"],
   ["bulkhead", "横向隔壁"], ["bulge", "防雷带"], ["ss", "上层建筑"], ["bridge", "舰桥 / 司令塔"],
   ["barbette", "炮座"], ["bottom", "舰底"],
+];
+const CAT_LABEL = new Map<string, string>([...ARMOR_LABELS, ["other", "其他（炮座顶、舵等）"]]);
+
+const HL_LABELS: [HitLocation, string][] = [
+  ["bow", "艏部"], ["cas", "舯部"], ["st", "艉部"], ["ss", "上层建筑"], ["ssc", "舯部上层建筑"], ["cit", "核心区"], ["ocit", "外层核心区"],
 ];
 
 function Grid({ items }: { items: [string, ReactNode][] }) {
@@ -41,39 +47,142 @@ function shellLines(x: Shell): string[] {
   return out;
 }
 
+/** 装甲类别：这一类所有板的厚度，从薄到厚 */
+const armorText = (v: number[]) => v.join(" / ");
+
+/** 散布公式 + 几个距离的散布表 */
+function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf }: { d: Dispersion; maxKm: number; steps: number[]; sigma?: number; sigmaHalf?: number }) {
+  const rows = sampleDistances(maxKm, steps).map((km) => [km, ...ellipse(d, km, maxKm)] as const);
+  return (
+    <>
+      <Grid items={[
+        ["水平散布", `${formulaText(d)}（km）m`],
+        ["垂直系数", `${ratioText(d)}（0 km → ${num(d.delim * 100, 0)}% 射程 → 最大射程）`],
+        ["Sigma", sigma != null ? `${num(sigma)}${sigmaHalf ? `：一半炮弹落在散布圈 ${num(sigmaHalf * 100, 0)}% 半径以内` : ""}` : null],
+      ]} />
+      <table className="mini">
+        <thead><tr><th>距离 km</th><th>水平 m</th><th>垂直 m</th></tr></thead>
+        <tbody>
+          {rows.map(([km, h, v]) => (
+            <tr key={km}><td>{num(km, 1)}</td><td>{Math.round(h)}</td><td>{Math.round(v)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {d.taper ? <p className="muted">{num(d.taper, 1)} km 以内游戏还会再收窄水平散布，实际比公式小。</p> : null}
+    </>
+  );
+}
+
+/** 逐块装甲：plates.json 第一次打开详情时下载 */
+function Plates({ id }: { id: number }) {
+  const { value, error } = useAsync(loadPlates, []);
+  if (error) return <p className="muted">逐块装甲加载失败：{error}</p>;
+  if (!value) return <p className="muted">正在加载逐块装甲…</p>;
+  const list = value.get(id);
+  if (!list?.length) return null;
+  const groups = new Map<string, Plate[]>();
+  for (const p of list) groups.set(p[0], [...(groups.get(p[0]) ?? []), p]);
+  return (
+    <details className="plates">
+      <summary>逐块装甲（{list.length} 种板，点开查看）</summary>
+      <p className="muted">同一种板在船上分几块、厚度不同时全部列出（从薄到厚）。“未标区域”是游戏数据里没写具体区域的板。</p>
+      {[...groups].map(([cat, ps]) => (
+        <div key={cat}>
+          <div className="plate-cat">{CAT_LABEL.get(cat) ?? cat}</div>
+          <div className="kv">
+            {ps.map(([, label, mm], i) => (
+              <div className="kv-row" key={i}><span className="l">{label}</span><span>{mm.join(" / ")}</span></div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+function RageCard({ r }: { r: Rage }) {
+  return (
+    <section className="card">
+      <h2>作战指令（F）</h2>
+      <Grid items={[
+        ["名称", r.name],
+        ["启用方式", r.auto ? "进度满了自动启用" : "进度满了按 F 启用"],
+        ["持续时间", r.dur ? `${num(r.dur, 1)} s` : null],
+        ["每场最多", r.max ? `${r.max} 次` : null],
+      ]} />
+      {r.desc && <p className="pre text">{r.desc}</p>}
+      {r.fx?.length ? (
+        <>
+          <h3>效果{r.levels ? `（每启用一次升一级，数值依次为 1–${r.levels} 级）` : ""}</h3>
+          <ul className="list">{r.fx.map((f, i) => <li key={i}>{f}</li>)}</ul>
+        </>
+      ) : null}
+      {r.progress?.length ? (
+        <>
+          <h3>准备进度</h3>
+          <ul className="list">{r.progress.map((f, i) => <li key={i}>{f}</li>)}</ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => void }) {
   const a = s.armor;
   const t = a.turret;
   const d = a.deckEnds?.[0];
+  const h = s.hull;
   return (
     <Sheet title={<ShipName ship={s} ru />} onClose={onClose}>
       <p className="muted sub-title">{s.typeZh} · {s.nationZh} · {s.groupZh} · 满级配件</p>
-      <ShipSketch ship={s} />
+
+      <section className="card">
+        <h2>船体</h2>
+        <Grid items={[
+          ["血量", h.hp],
+          ["航速", `${num(h.speed, 1)} 节`],
+          ["弹射起步", h.boost ? `有：${num(h.boost.until, 1)} 节以下推力 ×${num(h.boost.k)}，起步加速快` : "无"],
+          ["转舵时间", `${num(h.rudder)} s`],
+          ["转弯半径", `${h.turn} m`],
+          ["水面 / 空中隐蔽", `${num(h.det)} / ${num(h.detAir)} km`],
+          ["烟中开火被发现", h.detSmoke ? `${num(h.detSmoke)} km` : null],
+          ["鱼雷防护", `${h.ptz}%`],
+          ["维修可修复", h.regen ? `非核心区 ${num(h.regen[0] * 100, 1)}% · 核心区 ${num(h.regen[1] * 100, 1)}%` : null],
+          ["长 × 宽", h.size ? `${num(h.size[0], 1)} × ${num(h.size[1], 1)} m` : null],
+          ["吃水", h.draft ? `${num(h.draft, 1)} m` : null],
+          ["排水量", h.tonnage ? `${int(h.tonnage)} t` : null],
+        ]} />
+        {h.hl && (
+          <>
+            <h3>各部位血量上限</h3>
+            <Grid items={HL_LABELS.map(([k, l]) => [l, h.hl?.[k] != null ? hlText(h.hl[k]!) : null])} />
+            <p className="muted">某个部位累计受到这么多伤害后（“打满”），再命中这里伤害会降低；“不封顶”表示打不满。</p>
+          </>
+        )}
+      </section>
 
       <section className="card">
         <h2>装甲（mm）</h2>
-        <Grid items={ARMOR_LABELS.map(([k, l]) => [l, a[k]?.length ? a[k]!.join(" / ") : null])} />
+        <Grid items={ARMOR_LABELS.map(([k, l]) => [l, a[k]?.length ? armorText(a[k]!) : null])} />
         <Grid items={[
           ["主装甲带最厚处", a.beltMax],
           ["主炮塔", t && Object.keys(t).length ? `正面 ${t.front ?? "—"} · 侧面 ${t.side ?? "—"} · 顶部 ${t.top ?? "—"} · 背面 ${t.rear ?? "—"}` : null],
           ["艏艉被碾压口径", d ? `≥ ${overmatchCaliber(d)} mm` : null],
         ]} />
-        <p className="muted">同一部位有几块不同厚度的板时全部列出（从薄到厚）。艏艉被碾压口径：主炮口径大于艏艉甲板厚度的 14.3 倍时，炮弹能直接压穿，不会跳弹。</p>
+        {a.cit && (
+          <Grid items={[
+            ["核心区顶部", citTopText(a.cit.top, " m")],
+            ["核心区底部", `水线下 ${num(-a.cit.bottom, 1)} m`],
+            ["核心区长度", `${a.cit.len} m${h.size ? `（船长 ${num(h.size[0], 1)} m）` : ""}`],
+          ]} />
+        )}
+        <p className="muted">
+          同一部位有几种厚度的板时全部列出（从薄到厚）。游戏数据里没有每块板的面积，看不出哪块是主体，每块板的名称见下面的逐块装甲。
+          {a.cit ? "核心区位置按游戏的伤害判定盒估算，误差约 ±3%。" : ""}
+          艏艉被碾压口径：主炮口径大于艏艉甲板最薄处的 14.3 倍时，炮弹能直接压穿，不会跳弹。
+        </p>
         {a.midFromCit && <p className="muted">这艘船没有单独的中段区域，中段甲板 / 侧板取核心区的数值。</p>}
-      </section>
-
-      <section className="card">
-        <h2>船体</h2>
-        <Grid items={[
-          ["血量", s.hull.hp],
-          ["航速", `${num(s.hull.speed, 1)} 节`],
-          ["转舵时间", `${num(s.hull.rudder)} s`],
-          ["转弯半径", `${s.hull.turn} m`],
-          ["水面 / 空中隐蔽", `${num(s.hull.det)} / ${num(s.hull.detAir)} km`],
-          ["鱼雷防护", `${s.hull.ptz}%`],
-          ["长 × 宽", s.hull.size ? `${num(s.hull.size[0], 1)} × ${num(s.hull.size[1], 1)} m` : null],
-          ["维修可修复", s.hull.regen ? `非核心区 ${num(s.hull.regen[0] * 100, 1)}% · 核心区 ${num(s.hull.regen[1] * 100, 1)}%` : null],
-        ]} />
+        <Plates id={s.id} />
       </section>
 
       {s.main && (
@@ -84,10 +193,16 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
             ["装填", `${num(s.main.reload)} s`],
             ["射程", `${num(s.main.range)} km`],
             ["180° 转向", s.main.rot180 != null ? `${num(s.main.rot180, 1)} s` : null],
-            ["Sigma", num(s.main.sigma)],
             ["最大射程散布", s.main.disp != null ? `${s.main.disp} m` : null],
             ["HE 每分钟伤害", heDpm(s) ? Math.round(heDpm(s)!) : null],
           ]} />
+          {s.main.dispF ? (
+            <>
+              <h3>散布</h3>
+              <DispersionBlock d={s.main.dispF} maxKm={s.main.range} steps={[5, 10, 15, 20, 25]} sigma={s.main.sigma} sigmaHalf={s.main.sigmaHalf} />
+            </>
+          ) : <Grid items={[["Sigma", num(s.main.sigma)]]} />}
+          <h3>炮弹</h3>
           {s.main.shells.map((x, i) => (
             <div className="shell" key={i}><b>{x.type}</b> <span className="muted">{shellLines(x).join(" · ")}</span></div>
           ))}
@@ -99,24 +214,39 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
           <h2>副炮（射程 {num(s.sec.range)} km）</h2>
           {s.sec.groups.map((g, i) => (
             <div className="shell" key={i}>
-              <b>{g.cal} mm × {g.barrels}</b> <span className="muted">{g.mounts} 座 · 装填 {num(g.reload)} s{g.shell ? ` · ${g.shell.type} 伤害 ${g.shell.dmg}${g.shell.pen ? ` · 穿深 ${g.shell.pen}` : ""}${g.shell.fire ? ` · 点火 ${num(g.shell.fire, 1)}%` : ""}` : ""}</span>
+              <b>{g.cal} mm × {g.barrels}</b>{" "}
+              <span className="muted">
+                {[`${g.mounts} 座`, `装填 ${num(g.reload)} s`, ...(g.shell ? shellLines(g.shell).map((x) => x.replace(/^伤害/, `${g.shell!.type} 伤害`)) : [])].join(" · ")}
+              </span>
             </div>
           ))}
+          {s.sec.disp ? (
+            <>
+              <h3>散布（各组相同）</h3>
+              <DispersionBlock d={s.sec.disp} maxKm={s.sec.range} steps={[2, 4, 6, 8, 10]} sigma={s.sec.sigma} sigmaHalf={s.sec.sigmaHalf} />
+            </>
+          ) : s.sec.groups.map((g, i) => g.disp && (
+            <div key={i}>
+              <h3>{g.cal} mm 散布</h3>
+              <DispersionBlock d={g.disp} maxKm={s.sec!.range} steps={[2, 4, 6, 8, 10]} sigma={i === 0 ? s.sec!.sigma : undefined} sigmaHalf={i === 0 ? s.sec!.sigmaHalf : undefined} />
+            </div>
+          ))}
+          <p className="muted">副炮散布是游戏的基础值；对优先目标、高级别船的修正和舰长技能没算进去。</p>
         </section>
       )}
 
       {s.torp && (
         <section className="card">
           <h2>鱼雷{s.torp.alt?.length ? `（可换 ${s.torp.alt.length + 1} 种）` : ""}</h2>
-          {[s.torp, ...(s.torp.alt ?? [])].map((t, i) => (
+          {[s.torp, ...(s.torp.alt ?? [])].map((x, i) => (
             <Grid key={i} items={[
-              ["型号", i === 0 && s.torp?.alt?.length ? <>{t.name} <span className="muted">（满级默认）</span></> : t.name],
-              ["发射管", `${t.launchers} 座 × ${t.tubes} 管`],
-              ["装填", `${num(t.reload, 1)} s`],
-              ["伤害", t.dmg],
-              ["航速", `${num(t.speed, 1)} 节`],
-              ["射程", `${num(t.range)} km`],
-              ["被发现距离", `${num(t.det)} km`],
+              ["型号", i === 0 && s.torp?.alt?.length ? <>{x.name} <span className="muted">（满级默认）</span></> : x.name],
+              ["发射管", `${x.launchers} 座 × ${x.tubes} 管`],
+              ["装填", `${num(x.reload, 1)} s`],
+              ["伤害", x.dmg],
+              ["航速", `${num(x.speed, 1)} 节`],
+              ["射程", `${num(x.range)} km`],
+              ["被发现距离", `${num(x.det)} km`],
             ]} />
           ))}
         </section>
@@ -134,6 +264,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
           ]} />
         </section>
       )}
+
+      {s.rage && <RageCard r={s.rage} />}
 
       <section className="card">
         <h2>消耗品</h2>

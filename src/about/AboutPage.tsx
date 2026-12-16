@@ -32,9 +32,9 @@ export function AboutPage({ store }: { store: ShipStore }) {
       <section className="card">
         <h2>数据来源</h2>
         <ol className="steps muted">
-          <li>舰船参数：俄服客户端的游戏参数（GameParams），社区仓库 DDFantasyV/MK_RU_Data 每个版本拆包；数值按游戏代码里的公式换算成港口显示值。</li>
+          <li>舰船参数：俄服客户端的游戏参数（GameParams）和船体伤害判定盒（算核心区位置），社区仓库 DDFantasyV/MK_RU_Data 每个版本拆包；数值按游戏代码里的公式换算成港口显示值。</li>
           <li>中文名称：DDFantasyV/Korabli_localization_chs（Apache-2.0）。</li>
-          <li>装甲材质名表、港口数值换算公式：landaire/wows-toolkit（MIT）。</li>
+          <li>装甲材质名表、港口数值换算公式、散布算法、模型尺寸换算：landaire/wows-toolkit（MIT）。</li>
           <li>俄文船名、战绩：俄服官网接口 vortex.korabli.su。</li>
           <li>PR 期望值：wows-numbers（国际服数据，俄服独有的船没有）。</li>
           <li>单船榜：yuyuko（只含它收录的账号，不是全服）。</li>

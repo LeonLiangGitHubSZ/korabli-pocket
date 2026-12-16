@@ -12,9 +12,12 @@
 from __future__ import annotations
 
 import gettext
+import html
 import json
+import math
 import os
 import re
+import struct
 import sys
 from collections import defaultdict
 
@@ -28,6 +31,9 @@ TORPEDO_DAMAGE_DIV = 3.0      # 鱼雷伤害 = alphaDamage / 3 + damage（游戏
 DEFAULT_UW_COEFF = 0.333      # 鱼雷防护基准：floodNodes[0][0] 等于它时防护为 0
 PORT_SHIP_TIME_SCALE = 2.61   # 港口显示转舵时间 = 原始值 × 2 / 2.61（游戏代码常量）
 TICKS_PER_SECOND = 7          # 黑云伤害 = bubbleDamage × 每秒 7 个服务器帧
+SHIP_MODEL_TO_M = 15.0        # 船体模型坐标 1 单位 ≈ 15 米（landaire/wows-toolkit 实测，误差约 ±3%）；水线在 y = 0
+SCHEMA = 2                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
+DEFAULT_FORSAG_MAX_SPEED = 2.5  # 引擎“起步加力”默认只到 2.5 节（几乎没有效果），比它大才算弹射起步
 
 NATION_ZH = {
     "USSR": "苏联", "Russia": "苏联", "Germany": "德国", "USA": "美国", "Japan": "日本", "United_Kingdom": "英国",
@@ -127,26 +133,84 @@ def armor_category(name: str):
     return None
 
 
+ZONE_ZH = {"Bow": "艏部", "St": "艉部", "Cas": "舯部", "Cit": "核心区", "OCit": "外层核心区", "SS": "上层建筑",
+           "SSC": "舯部上层建筑"}
+FACE_ZH = {"Deck": "甲板", "Belt": "装甲带", "Side": "侧壁", "ConstrSide": "舷侧板", "ArtSide": "炮位侧壁", "ArtDeck": "炮位甲板",
+           "Bottom": "舰底", "Bulge": "防雷带", "Trans": "横隔壁", "FwdTrans": "前横隔壁", "AftTrans": "后横隔壁",
+           "Inclin": "倾斜装甲", "Top": "顶部", "Fdck": "飞行甲板", "Hang": "机库", "Barbette": "炮座",
+           "BridgeTop": "舰桥顶", "BridgeSide": "舰桥侧壁", "BridgeBottom": "舰桥底", "SGBarbette": "副炮炮座",
+           "SGDown": "副炮座底"}
+PART_ZH = {"Bridge": "舰桥", "Kdp": "指挥仪", "Funnel": "烟囱", "Rudder": "舵", "Turret": "主炮塔", "AuTurret": "副炮塔",
+           "Art": "炮位"}
+SIDE_ZH = {"Top": "顶", "Side": "侧壁", "Bottom": "底", "Down": "底", "Fwd": "正面", "Front": "正面", "Aft": "背面",
+           "Barbette": "炮座", "Barbette2": "炮座（第二段）"}
+CAT_ZH = {"deckEnds": "艏艉甲板", "deckMid": "中段甲板", "sideEnds": "艏艉侧板", "sideMid": "中段侧板",
+          "belt": "主装甲带（核心区）", "armDeck": "装甲甲板", "citSide": "核心区侧壁", "slope": "倾斜装甲",
+          "bulkhead": "横向隔壁", "bulge": "防雷带", "ss": "上层建筑", "bridge": "舰桥 / 指挥仪", "barbette": "炮座",
+          "bottom": "舰底", "other": "其他"}
+
+
+def plate_label(name: str) -> str:
+    """装甲材质名 → 中文说明，比如 Cas_Deck → 舯部甲板、Dual_Cit_Cas_Deck → 核心区与舯部之间的甲板。"""
+    m = re.match(r"^Tur(\d+)Gk(Bar|Top|Down)$", name)
+    if m:
+        return "%s 号主炮炮座%s" % (m.group(1), {"Bar": "", "Top": "顶", "Down": "底"}[m.group(2)])
+    if name.startswith("Dual_"):
+        parts = name.split("_")
+        if len(parts) >= 4:
+            a, b, face = parts[1], parts[2], "_".join(parts[3:])
+            fz = FACE_ZH.get(face, face)
+            if a == b:
+                return "%s内部%s" % (ZONE_ZH.get(a, a), fz)
+            return "%s与%s之间的%s" % (ZONE_ZH.get(a, a), ZONE_ZH.get(b, b), fz)
+    zones, face = parse_material(name)
+    if zones:
+        return ZONE_ZH.get(zones[0], zones[0]) + FACE_ZH.get(face, face)
+    for part in sorted(PART_ZH, key=len, reverse=True):
+        if name.startswith(part):
+            rest = name[len(part):]
+            return PART_ZH[part] + SIDE_ZH.get(rest, rest)
+    if name in ("SGBarbetteSS", "SGDownSS"):
+        return "上层建筑" + FACE_ZH[name[:-2]]
+    if name in FACE_ZH:  # Belt、Deck 这类不带区域的材质名：游戏数据没写在哪个区域
+        return FACE_ZH[name] + "（未标区域）"
+    return name
+
+
 def armor_summary(armor: dict, names: list[str]):
-    cats = defaultdict(set)
-    raw = defaultdict(set)
+    """按类别汇总装甲。返回 (类别 → [厚度，从薄到厚], 原始 {材质: [厚度]}, 逐块列表 [类别, 中文名, [厚度，从薄到厚]])。
+
+    同一材质的多块板（键的高 16 位是层号）在船上是不同位置的板，并不叠在一起（比如莫昂宗德舯部甲板
+    有 60 mm 和 15 mm 两块）。层号和面积大小没有固定关系（统计过：艏艉甲板多数第 1 块更薄，舯部甲板
+    一半一半），游戏参数里也没有几何数据，看不出哪块是主体，所以全部列出，不挑“代表值”。
+    """
+    layers: dict[str, dict[int, float]] = defaultdict(dict)
     for key, thk in armor.items():
         key = int(key)
         mid = key & 0xFFFF
         name = names[mid] if mid < len(names) else "unknown_%d" % mid
-        t = round(float(thk), 1)
-        raw[name].add(t)
-        if t <= 0:
+        layers[name][key >> 16] = round(float(thk), 1)
+    allv = defaultdict(set)
+    plates = []
+    seen_labels: dict[str, int] = defaultdict(int)
+    for name in sorted(layers):
+        vals = [t for _, t in sorted(layers[name].items()) if t > 0]
+        if not vals:
             continue
         cat = armor_category(name)
+        label = plate_label(name)
+        seen_labels[label] += 1
+        if seen_labels[label] > 1:  # 两种材质译名相同（如 Cas_Belt 和 SideCas），加序号区分
+            label += " " + "①②③④⑤⑥⑦⑧⑨"[min(seen_labels[label], 9) - 1]
+        plates.append([cat or "other", label, sorted({_num(v) for v in vals})])
         if cat:
-            cats[cat].add(t)
-    out: dict = {k: sorted(_num(x) for x in v) for k, v in cats.items()}
+            allv[cat].update(vals)
+    out: dict = {cat: sorted(_num(x) for x in vals) for cat, vals in allv.items()}
     # 老式巡洋舰没有“中段”区域，核心区一直延伸到主甲板：中段甲板/侧板取核心区的甲板/装甲带
-    if "deckMid" not in out and "armDeck" in out and any(n.startswith("Cit_") for n in raw):
+    if "deckMid" not in out and "armDeck" in out and any(n.startswith("Cit_") for n in layers):
         out["deckMid"] = [min(out["armDeck"])]
         out["midFromCit"] = True
-    if "sideMid" not in out and "belt" in out and any(n.startswith("Cit_") for n in raw):
+    if "sideMid" not in out and "belt" in out and any(n.startswith("Cit_") for n in layers):
         out["sideMid"] = [min(out["belt"])]
         out["midFromCit"] = True
     # 主装甲带最厚处：核心区装甲带 + 中段侧板里明显加厚的部分（衣阿华 307、俾斯麦 320 落在中段区域）。
@@ -157,7 +221,10 @@ def armor_summary(armor: dict, names: list[str]):
         belt_vals |= {v for v in side_mid if v >= 2 * min(side_mid) or v >= 76}
     if belt_vals:
         out["beltMax"] = max(belt_vals)
-    return out, {k: sorted(v) for k, v in raw.items()}
+    order = {c: i for i, c in enumerate(ARMOR_CATS + ["other"])}
+    plates.sort(key=lambda x: (order.get(x[0], 99), x[1]))
+    raw = {k: sorted(v.values()) for k, v in layers.items()}
+    return out, raw, plates
 
 
 def _num(x: float):
@@ -237,6 +304,40 @@ def guns_of(module: dict):
     return [v for k, v in module.items() if k.startswith("HP_") and isinstance(v, dict) and "ammoList" in v]
 
 
+def dispersion(gun: dict, taper_m: float | None = None):
+    """散布公式参数（游戏代码里的算法，landaire/wows-toolkit 核对过）：
+    水平半径(m) = h0 + hk × 距离(km)，其中 h0 = 30 × minRadius，hk = 1000 × (idealRadius − minRadius) / idealDistance；
+    垂直半径 = 水平半径 × 系数，系数在 0 km 时为 v[0]，到 delim × 最大射程时线性变到 v[1]，再到最大射程时变到 v[2]。
+    taperDist（km）以内游戏还会再收窄水平散布，公式算出来的偏大。最大射程用所在武器的 range。
+    """
+    min_r, ideal_r, ideal_d = gun.get("minRadius"), gun.get("idealRadius"), gun.get("idealDistance")
+    if min_r is None or not ideal_r or not ideal_d:
+        return None
+    out = {"h0": r(min_r * BW_TO_M, 1), "hk": r(1000.0 * (ideal_r - min_r) / ideal_d, 2),
+           "v": [r(gun.get("radiusOnZero") or 0, 3), r(gun.get("radiusOnDelim") or 0, 3), r(gun.get("radiusOnMax") or 0, 3)],
+           "delim": r(gun.get("delim") or 0.5, 3)}
+    if taper_m:
+        out["taper"] = r(taper_m / 1000.0, 1)
+    return out
+
+
+def sigma_half(sigma: float):
+    """sigma 下一半炮弹落在散布圈多大比例的半径以内。
+    每发炮弹的落点比例 r 服从 N(0, 1/sigma) 截在 [−1, 1]，超出的改为均匀分布，所以
+    P(|r| ≤ t) = erf(t·sigma/√2) + (1 − erf(sigma/√2))·t（游戏脚本 gaussClamped，见 landaire/wows-toolkit）。"""
+    if not sigma or sigma <= 0:
+        return None
+    tail = 1 - math.erf(sigma / math.sqrt(2))
+    lo, hi = 0.0, 1.0
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if math.erf(mid * sigma / math.sqrt(2)) + tail * mid < 0.5:
+            lo = mid
+        else:
+            hi = mid
+    return r((lo + hi) / 2, 3)
+
+
 def artillery_info(art: dict, fc: dict | None, gp: dict):
     guns = guns_of(art)
     if not guns:
@@ -268,7 +369,9 @@ def artillery_info(art: dict, fc: dict | None, gp: dict):
         "range": r(rng_km, 2),
         "rot180": r(180.0 / rot, 1) if rot else None,
         "sigma": r(sigma, 2),
+        "sigmaHalf": sigma_half(sigma),
         "disp": r(disp, 0),
+        "dispF": dispersion(g0, art.get("taperDist")),
         "shells": shells,
     }, g0
 
@@ -277,16 +380,26 @@ def atba_info(atba: dict, gp: dict):
     guns = guns_of(atba)
     if not guns:
         return None
-    groups = defaultdict(lambda: {"n": 0, "barrels": 0})
+    rng_km = (atba.get("maxDist") or 0) / 1000.0
+    groups = defaultdict(lambda: {"n": 0, "barrels": 0, "gun": None})
     for gun in guns:
         key = (r(gun.get("barrelDiameter", 0) * 1000, 0), gun.get("shotDelay"), tuple(gun.get("ammoList") or []))
         groups[key]["n"] += 1
         groups[key]["barrels"] += gun.get("numBarrels", 1)
+        groups[key]["gun"] = groups[key]["gun"] or gun
     out = []
     for (cal, reload, ammo), v in sorted(groups.items(), key=lambda kv: (-kv[0][0], kv[0][1] or 0)):
         shell = shell_info(gp_safe.todict(gp[ammo[0]])) if ammo and ammo[0] in gp else None
-        out.append({"cal": cal, "mounts": v["n"], "barrels": v["barrels"], "reload": r(reload, 2), "shell": shell})
-    return {"range": r((atba.get("maxDist") or 0) / 1000.0, 2), "groups": out}
+        out.append({"cal": cal, "mounts": v["n"], "barrels": v["barrels"], "reload": r(reload, 2), "shell": shell,
+                    "disp": dispersion(v["gun"], atba.get("taperDist"))})
+    sigma = atba.get("sigmaCount")
+    res = {"range": r(rng_km, 2), "sigma": r(sigma, 2), "sigmaHalf": sigma_half(sigma or 0), "groups": out}
+    disps = {json.dumps(gr["disp"], sort_keys=True) for gr in out}
+    if len(disps) == 1:  # 绝大多数船各组副炮散布参数相同：只存一份
+        res["disp"] = out[0]["disp"]
+        for gr in out:
+            gr.pop("disp", None)
+    return res
 
 
 def torpedo_info(tm: dict, gp: dict, tr: dict | None = None):
@@ -305,7 +418,6 @@ def torpedo_info(tm: dict, gp: dict, tr: dict | None = None):
         "range": r((t.get("maxDist") or 0) * BW_TO_M / 1000.0, 2),
         "det": r(t.get("visibilityFactor"), 2),
     }
-
 
 
 def torpedo_options(s: dict, chosen: str, gp: dict, tr: dict):
@@ -464,6 +576,203 @@ def hull_regen(hull: dict):
     return [r(max(other), 3), r(cit, 3)]
 
 
+HL_KEYS = {"Bow": "bow", "St": "st", "Cas": "cas", "SS": "ss", "SSC": "ssc", "Cit": "cit", "OCit": "ocit"}
+
+
+def hit_locations(hull: dict):
+    """船体各部位的血量上限：艏、艉、舯部、上层建筑、核心区……打满之后再命中这里伤害会大幅减少。"""
+    out = {}
+    for k, short in HL_KEYS.items():
+        v = hull.get(k)
+        if isinstance(v, dict) and v.get("maxHP"):
+            out[short] = r(v["maxHP"], 0)
+    return out or None
+
+
+def engine_boost(engine: dict):
+    """弹射起步（游戏参数 forwardEngineForsag）：航速低于 until 节时推力 × k，起步加速快。"""
+    k, until = engine.get("forwardEngineForsag"), engine.get("forwardEngineForsagMaxSpeed")
+    if not k or not until or float(until) <= DEFAULT_FORSAG_MAX_SPEED + 1e-6:
+        return None
+    return {"k": r(k, 2), "until": r(until, 1)}
+
+
+# ---------------------------------------------------------------- 作战指令（F 键）
+WEAPON_ZH = {"WEAPONS_MAIN": "主炮", "WEAPONS_ATBA": "副炮", "WEAPONS_SECONDARY": "副炮", "WEAPONS_TORPEDO": "鱼雷",
+             "WEAPONS_TORPEDOES": "鱼雷"}
+ABSOLUTE_MODS = {"healthRegen", "regenerationHPSpeed"}  # 这些是加数值，其余修正项都是乘系数
+MOD_ZH = {"engineForwardForsageMaxSpeed": "弹射起步（前进）的航速上限", "engineBackwardForsageMaxSpeed": "弹射起步（倒车）的航速上限",
+          "GMRotationSpeed": "主炮回转速度"}
+PROGRESS_ZH = {"citadel_hits": "每次击穿敌舰核心区", "suppcv": "每次协助友军（烟幕掩护、侦察、为友军校射）",
+               "tanking": "15 秒内受到 3 艘敌舰的潜在伤害", "stay_visible": "被发现期间", "stay_invisible": "未被发现期间"}
+
+
+def html_to_text(s: str) -> str:
+    s = re.sub(r"</p>|<br\s*/?>", "\n", s or "")
+    s = html.unescape(re.sub(r"<[^>]+>", "", s))
+    return "\n".join(line.strip() for line in s.splitlines() if line.strip())
+
+
+def mod_label(key: str, tr: dict) -> str:
+    return tr.get("IDS_PARAMS_MODIFIER_" + key.upper()) or MOD_ZH.get(key) or key
+
+
+def mod_value(val, species: str):
+    if isinstance(val, dict):
+        val = val.get(species, next(iter(val.values()), None))
+    return val if isinstance(val, (int, float)) and not isinstance(val, bool) else None
+
+
+def mod_text(key: str, val, tr: dict, species: str) -> str:
+    """效果修正项 → 中文，比如 GSShotDelay 0.8 → 副炮装填时间 ×0.8（−20%）。名称取游戏自己的中文。"""
+    label, val = mod_label(key, tr), mod_value(val, species)
+    if val is None:
+        return label
+    if key in ABSOLUTE_MODS:
+        return "%s +%s" % (label, g(val))
+    pct_v = round((val - 1) * 100)
+    return "%s ×%s（%s%d%%）" % (label, g(val), "+" if pct_v > 0 else "−", abs(pct_v))
+
+
+def _parts(trig: dict, prefix: str):
+    return [v for k, v in trig.items() if k.startswith(prefix) and isinstance(v, dict)]
+
+
+def rage_info(module: dict, tr: dict, species: str, gp: dict | None = None):
+    """作战指令（游戏里叫 RageMode，按 F 启用；部分船进度满了自动启用）。"""
+    rm = (module or {}).get("RageMode")
+    if not isinstance(rm, dict):
+        return None
+    key = (rm.get("rageModeName") or "").upper()
+    desc_id = rm.get("descriptionIDS") or ""
+    auto = bool(rm.get("isAutoUsage"))
+    desc = (tr.get(desc_id + "_AUTO") if auto else tr.get(desc_id + "_OVERRIDE_FOR_WEB")) or tr.get(desc_id) or ""
+    out = {"name": tr.get("IDS_DOCK_RAGE_MODE_TITLE_" + key) or rm.get("rageModeName") or "作战指令",
+           "desc": html_to_text(desc).replace("[CMD_ACTIVATE_RAGE_MODE]", "F"), "auto": auto}
+    if (rm.get("boostDuration") or 0) > 0:
+        out["dur"] = r(rm["boostDuration"], 1)
+    if (rm.get("maxActivationCount") or -1) > 0:
+        out["max"] = rm["maxActivationCount"]
+    fx = [mod_text(k, v, tr, species) for k, v in (rm.get("modifiers") or {}).items()]
+    # 分等级的效果（每启用一次升一级）放在单独的修正项对象里
+    buff = gp.get(rm.get("buffParamsName") or "") if gp else None
+    if buff is not None:
+        b = gp_safe.todict(buff)
+        levels = [b[k] for k in sorted((k for k in b if re.fullmatch(r"level_\d+", k)), key=lambda k: int(k[6:])) if b[k]]
+        if levels:
+            out["levels"] = len(levels)
+            for mk in dict.fromkeys(k for lv in levels for k in lv):
+                vals = [mod_value(lv.get(mk), species) for lv in levels]
+                if any(v is None for v in vals):
+                    continue
+                sign = "+" if mk in ABSOLUTE_MODS else "×"
+                fx.append("%s %s" % (mod_label(mk, tr), " / ".join(sign + g(v) for v in vals)))
+    triggers = {k: v for k, v in rm.items() if k.startswith("GameLogicTrigger") and isinstance(v, dict)}
+    # 有的进度只在“被发现 / 未被发现”期间累积：由另一个触发器开关
+    gated = {}
+    for trig in triggers.values():
+        for act in _parts(trig, "Action"):
+            if act.get("type") == "ToggleRageModeProgressAction":
+                for a in _parts(trig, "Activator"):
+                    if a.get("type") == "VisibilityChangedActivator":
+                        gated[act.get("triggerName")] = "被发现期间" if a.get("isVisible") else "未被发现期间"
+    progress = []
+    for tk, trig in triggers.items():
+        acts = _parts(trig, "Activator")
+        a = acts[0] if acts else {}
+        for act in _parts(trig, "Action"):
+            t = act.get("type")
+            if t == "RageModeProgressAction":
+                pn, at = act.get("progressName") or "", a.get("type")
+                if at == "HitActivator":
+                    cond = "%s每命中一次" % ("、".join(WEAPON_ZH.get(w, w) for w in a.get("weaponTypes") or []) or "武器")
+                elif at == "PotentialDamageActivator":
+                    cond = "每承受 %s 潜在伤害" % g(a.get("potentialDamageShift") or 0)
+                elif at == "AdjustmentShotActivator":
+                    cond = "主炮炮弹每次落在敌舰附近"
+                elif at == "TimerActivator":
+                    cond = (gated.get(tk) or PROGRESS_ZH.get(pn, "")) + "每 %s 秒" % g(a.get("duration") or 0)
+                else:
+                    cond = PROGRESS_ZH.get(pn) or "每次满足条件"
+                v = act.get("progress") or 0
+                progress.append("%s：直接充满" % cond if v >= 100 else "%s +%s%%" % (cond, g(v)))
+            elif t == "ApplyHealBonusAction":
+                fx.append("每秒回复 %s 血量，持续 %s 秒" % (g(act.get("healPerSecond") or 0), g(act.get("duration") or 0)))
+            elif t == "ReduceSquadronPreparationTimeAction":
+                fx.append("中队准备时间 −%s 秒" % g(act.get("reduceTime") or 0))
+            elif t == "IncreaseConsumablesCountAction":
+                fx.append("消耗品可用次数 +%s" % g(act.get("count") or 1))
+    if rm.get("decrementCount") and rm.get("decrementPeriod"):
+        progress.append("%s 秒没有进度后，每 %s 秒减少 %s%%" % (g(rm.get("decrementDelay") or 0), g(rm["decrementPeriod"]),
+                                                       g(rm["decrementCount"])))
+    if fx:
+        out["fx"] = fx
+    if progress:
+        out["progress"] = progress
+    return out
+
+
+# ---------------------------------------------------------------- 核心区位置（伤害判定盒）
+_MODEL_RE = re.compile(r"^content/gameplay/[A-Za-z0-9_][A-Za-z0-9_./-]*\.model$")
+
+
+def splash_file(model_path: str | None):
+    """船体模型路径 → 本地 .splash 文件名（社区仓库里和模型放在同一目录）。路径来自下载的数据，先校验格式。"""
+    if not model_path or not _MODEL_RE.match(model_path) or ".." in model_path:
+        return None
+    return model_path[len("content/gameplay/"):-len(".model")].replace("/", "__") + ".splash"
+
+
+def parse_splash(data: bytes) -> dict[str, tuple]:
+    """.splash 文件：u32 个数，每个盒子 u32 名字长度 + 名字 + 6 个 float（min xyz, max xyz）。只当数据读，越界就停。"""
+    out: dict[str, tuple] = {}
+    if len(data) < 4:
+        return out
+    (n,) = struct.unpack_from("<I", data, 0)
+    o = 4
+    for _ in range(min(n, 5000)):
+        if o + 4 > len(data):
+            break
+        (ln,) = struct.unpack_from("<I", data, o)
+        o += 4
+        if ln > 256 or o + ln + 24 > len(data):
+            break
+        name = data[o:o + ln].decode("ascii", "replace")
+        o += ln
+        box = struct.unpack_from("<6f", data, o)
+        o += 24
+        if all(math.isfinite(v) and abs(v) < 100 for v in box):
+            out[name] = box
+    return out
+
+
+def citadel_shape(boxes: dict[str, tuple], names: list[str] | None):
+    """核心区位置（米）：top = 顶部高出水线多少（负数 = 在水线下），bottom = 底部在水线下多深，len = 长度。"""
+    bx = [boxes[n] for n in names or [] if n in boxes]
+    if not bx:
+        return None
+    return {"top": r(max(b[4] for b in bx) * SHIP_MODEL_TO_M, 1) + 0.0,  # + 0.0：不输出 -0.0
+            "bottom": r(min(b[1] for b in bx) * SHIP_MODEL_TO_M, 1) + 0.0,
+            "len": r((max(b[5] for b in bx) - min(b[2] for b in bx)) * SHIP_MODEL_TO_M, 0)}
+
+
+def apply_splash(items: list[dict], splash_dir: str | None):
+    """给每艘船加上核心区位置（armor.cit），并去掉 build() 留下的临时字段。返回成功的船数。"""
+    ok = 0
+    for s in items:
+        model, names = s.pop("_model", None), s.pop("_citBoxes", None)
+        fn = splash_file(model)
+        path = os.path.join(splash_dir, fn) if splash_dir and fn else None
+        if not path or not os.path.exists(path):
+            continue
+        with open(path, "rb") as fh:
+            cit = citadel_shape(parse_splash(fh.read()), names)
+        if cit:
+            s["armor"]["cit"] = cit
+            ok += 1
+    return ok
+
+
 # ---------------------------------------------------------------- 主流程
 def load_ru_names(path: str | None) -> dict[int, str]:
     out: dict[int, str] = {}
@@ -498,11 +807,12 @@ def build(gp_path: str, mo_path: str, materials_path: str, ru_names: dict[int, s
         hull = s.get(cfg.get("hull", ""), {}) or {}
         if not hull:
             continue
-        armor, armor_raw = armor_summary(hull.get("armor") or {}, names)
+        armor, armor_raw, plates = armor_summary(hull.get("armor") or {}, names)
         fc = s.get(cfg.get("fireControl", ""), None)
         art, gun0 = artillery_info(s.get(cfg.get("artillery", ""), {}) or {}, fc, gp) if cfg.get("artillery") else (None, None)
         if gun0:
             armor["turret"] = turret_armor(gun0, names)
+        armor["plates"] = plates
         flood = (hull.get("floodNodes") or [[DEFAULT_UW_COEFF]])[0][0]
         engine = s.get(cfg.get("engine", ""), {}) or {}
         aa_mods = [s.get(cfg.get(c, ""), {}) or {} for c in ("airDefense", "atba", "artillery") if cfg.get(c)]
@@ -517,6 +827,11 @@ def build(gp_path: str, mo_path: str, materials_path: str, ru_names: dict[int, s
             "ptz": r(max(0.0, (DEFAULT_UW_COEFF - flood) / DEFAULT_UW_COEFF * 100), 0),
             "size": [r(x, 1) for x in size[:2]] if len(size) >= 2 else None,
             "regen": hull_regen(hull),
+            "hl": hit_locations(hull),
+            "boost": engine_boost(engine),
+            "detSmoke": r(hull["visibilityCoefGKInSmoke"], 2) if (hull.get("visibilityCoefGKInSmoke") or 0) > 0.01 else None,
+            "draft": r(hull.get("draft"), 1),
+            "tonnage": r(hull.get("tonnage"), 0),
         }
         item = {
             "id": s.get("id"), "idx": idx, "key": key,
@@ -532,6 +847,9 @@ def build(gp_path: str, mo_path: str, materials_path: str, ru_names: dict[int, s
             "torp": torpedo_info(s.get(cfg.get("torpedoes", ""), {}) or {}, gp, tr) if cfg.get("torpedoes") else None,
             "aa": aa_info(aa_mods),
             "cons": consumables_info(s, gp, tr, h),
+            "rage": rage_info(s.get(cfg.get("specials", ""), {}), tr, species, gp) if cfg.get("specials") else None,
+            "_model": hull.get("model"),
+            "_citBoxes": (hull.get("Cit") or {}).get("splashBoxes"),
         }
         if item["torp"]:
             item["torp"]["alt"] = torpedo_options(s, cfg["torpedoes"], gp, tr)
@@ -553,10 +871,30 @@ def _prune(o):
 
 
 def write_ships(path: str, ships: list[dict], version: str):
-    """一行一艘船：文件小，版本之间的改动在 git 里一目了然。"""
+    """一行一艘船：文件小，版本之间的改动在 git 里一目了然。
+
+    逐块装甲（armor.plates）只有详情页用，单独写到同目录的 plates.json，打开详情页时才下载。"""
+    rows, plates = [], {}
+    for s in ships:
+        s = {k: v for k, v in s.items() if k not in ("_model", "_citBoxes")}
+        armor = dict(s.get("armor") or {})
+        p = armor.pop("plates", None)
+        if p:
+            plates[str(s["id"])] = p
+        s["armor"] = armor
+        rows.append(s)
+    _write_lines(path, '{"version":%s,"count":%d,"ships":[\n' % (json.dumps(version, ensure_ascii=False), len(rows)),
+                 (json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in rows), "\n]}\n")
+    _write_lines(os.path.join(os.path.dirname(path), "plates.json"),
+                 '{"version":%s,"ships":{\n' % json.dumps(version, ensure_ascii=False),
+                 ("%s:%s" % (json.dumps(k), json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in plates.items()),
+                 "\n}}\n")
+
+
+def _write_lines(path: str, head: str, lines, tail: str):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write('{"version":%s,"count":%d,"ships":[\n' % (json.dumps(version, ensure_ascii=False), len(ships)))
-        fh.write(",\n".join(json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in ships))
-        fh.write("\n]}\n")
+        fh.write(head)
+        fh.write(",\n".join(lines))
+        fh.write(tail)
     os.replace(tmp, path)

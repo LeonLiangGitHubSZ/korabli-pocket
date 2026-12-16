@@ -1,9 +1,10 @@
 // 用真实的 public/data 检查：数据结构没坏，对比表的每一行在每艘船上都能算出来（不报错）
 import { describe, expect, it } from "vitest";
 import { buildSections } from "../compare/rows";
-import type { PrExpected, ShipData } from "./types";
+import type { PlateData, PrExpected, ShipData } from "./types";
 
 const ships = Object.values(import.meta.glob<ShipData>("../../public/data/ships.json", { eager: true, import: "default" }))[0];
+const plates = Object.values(import.meta.glob<PlateData>("../../public/data/plates.json", { eager: true, import: "default" }))[0];
 const pr = Object.values(import.meta.glob<{ data: Record<string, PrExpected> }>("../../public/data/pr.json", { eager: true, import: "default" }))[0];
 
 describe("ships.json", () => {
@@ -40,6 +41,32 @@ describe("ships.json", () => {
     const row = buildSections(5).flatMap((sec) => sec.rows).find((r) => r.label === "艏艉被碾压口径")!;
     expect(yamato.armor.deckEnds?.[0]).toBe(32);
     expect(row.get(yamato)?.v).toBe(458);
+  });
+});
+
+describe("新增数据", () => {
+  const find = (key: string) => ships.ships.find((s) => s.key === key)!;
+  const rows = buildSections(5).flatMap((sec) => sec.rows);
+  const cell = (label: string, key: string) => rows.find((r) => r.label === label)!.get(find(key));
+
+  it("莫昂宗德：舯部甲板 15 和 60 mm 两块都显示，上层建筑血量 5000", () => {
+    expect(cell("中段甲板", "PRSC540_Moonsund_1965")?.text).toBe("15–60");
+    expect(cell("上层建筑血量", "PRSC540_Moonsund_1965")?.text).toBe("5000");
+  });
+
+  it("大和：核心区顶在水线上 4.1 m，10 km 水平散布 147 m", () => {
+    expect(cell("核心区顶 m", "PJSB018_Yamato_1944")?.text).toBe("水线上 4.1");
+    expect(cell("10 km 水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("147");
+  });
+
+  it("总统有弹射起步，红旗有作战指令", () => {
+    expect(cell("弹射起步", "PASB520_President")?.text).toBe("推力 ×1.75");
+    expect(cell("作战指令（F）", "PRSB530_Krasnoe_Znamya")?.text).toBe("即时攻击反制");
+  });
+
+  it("plates.json：每艘船都有逐块装甲", () => {
+    expect(plates.version).toBe(ships.version);
+    for (const s of ships.ships) expect(plates.ships[String(s.id)]?.length, s.key).toBeGreaterThan(0);
   });
 });
 

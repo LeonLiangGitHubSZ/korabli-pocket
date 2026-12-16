@@ -1,6 +1,6 @@
 // 读取 public/data 下的静态数据（舰船、PR 期望值、更新时间）。离线时由 Service Worker 缓存提供。
 import { useEffect, useState } from "react";
-import type { Meta, PrExpected, Ship, ShipData } from "./types";
+import type { Meta, Plate, PlateData, PrExpected, Ship, ShipData } from "./types";
 
 export interface ShipStore {
   data: ShipData;
@@ -35,6 +35,15 @@ export function loadPrExpected(): Promise<Map<number, PrExpected>> {
     .then((j) => new Map(Object.entries(j.data).map(([k, v]) => [Number(k), v])));
   prP.catch(() => (prP = null));
   return prP;
+}
+
+let platesP: Promise<Map<number, Plate[]>> | null = null;
+/** 逐块装甲（约 1 MB，只有详情页用，第一次打开详情时才下载） */
+export function loadPlates(): Promise<Map<number, Plate[]>> {
+  platesP ??= getJSON<PlateData>("data/plates.json")
+    .then((j) => new Map(Object.entries(j.ships).map(([k, v]) => [Number(k), v])));
+  platesP.catch(() => (platesP = null));
+  return platesP;
 }
 
 export const loadMeta = () => getJSON<Meta>("data/meta.json").catch(() => ({}) as Meta);

@@ -3,7 +3,8 @@
 
   python3 -I pipeline/update.py --out public/data [--inputs 已下载的目录] [--force] [--no-pr]
 
-- 舰船数据：GameParams 或中文文本有变化才重建 ships.json；
+- 舰船数据：GameParams、中文文本或生成逻辑（ships.SCHEMA）有变化才重建 ships.json 和 plates.json；
+  核心区位置来自社区仓库的船体伤害判定盒（.splash），下载失败的船沿用上一版；
 - PR 期望值：每 7 天取一次，数值有变化才写 pr.json；
 - meta.json 记录游戏版本、输入文件的 SHA-256 和更新时间。
 在 GitHub Actions 里会输出 changed=true/false 和一句 summary，后续步骤据此决定要不要提交。
@@ -57,6 +58,24 @@ def check_ships(new: list[dict], old: list[dict]):
         raise SystemExit("有 %d 艘船没有血量数据（%s…），不更新" % (len(bad), ", ".join(bad[:5])))
 
 
+def add_citadel(current: list[dict], old_ships: list[dict], splash_dir: str):
+    """核心区位置（armor.cit）：下载船体伤害判定盒算出来；下载不到的船沿用上一版。"""
+    jobs = sorted({(s["_model"], fn) for s in current if s.get("_citBoxes") and (fn := ships.splash_file(s.get("_model")))})
+    try:
+        fetched = sources.download_splash(jobs, splash_dir)
+    except Exception as e:  # 社区仓库连不上：全部沿用上一版
+        print("判定盒下载失败（沿用上一版）：%s" % e)
+        fetched = 0
+    ok = ships.apply_splash(current, splash_dir)
+    prev = {s["id"]: s["armor"]["cit"] for s in old_ships if (s.get("armor") or {}).get("cit")}
+    kept = 0
+    for s in current:
+        if "cit" not in s["armor"] and s["id"] in prev:
+            s["armor"]["cit"] = prev[s["id"]]
+            kept += 1
+    print("核心区位置：%d 艘（新下载判定盒 %d 个，沿用上一版 %d 艘）" % (ok, fetched, kept))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="输出目录（public/data）")
@@ -77,6 +96,7 @@ def main():
     changes: list[str] = []
 
     # ---- 舰船数据
+    work = a.inputs or a.work or tempfile.mkdtemp(prefix="kp-inputs-")
     if a.inputs:
         paths = {"gp": os.path.join(a.inputs, "GameParams_py3.data"), "mo": os.path.join(a.inputs, "global_zh.mo"),
                  "ru": os.path.join(a.inputs, "vehicles_ru.json"), "version": "latest"}
@@ -85,23 +105,26 @@ def main():
             with open(vt, encoding="utf-8") as fh:
                 paths["version"] = fh.read().strip().replace("Live ", "")
     else:
-        paths = sources.download_inputs(a.work or tempfile.mkdtemp(prefix="kp-inputs-"))
+        paths = sources.download_inputs(work)
     if a.version:
         paths["version"] = a.version
     gp_sha, mo_sha = sha256(paths["gp"]), sha256(paths["mo"])
     current = old_ships
-    if a.force or not old_ships or gp_sha != meta.get("gpSha256") or mo_sha != meta.get("moSha256"):
+    if (a.force or not old_ships or gp_sha != meta.get("gpSha256") or mo_sha != meta.get("moSha256")
+            or meta.get("schema") != ships.SCHEMA):
         ru = ships.load_ru_names(paths.get("ru"))
         if not ru:
             ru = {s["id"]: s["ru"] for s in old_ships if s.get("ru")}
         current = ships.build(paths["gp"], paths["mo"], os.path.join(HERE, "armor_materials.json"), ru)
         check_ships(current, old_ships)
+        add_citadel(current, old_ships, os.path.join(work, "splash"))
         label = "Live " + paths["version"]
         ships.write_ships(ships_path, current, label)
         old_ids, new_ids = {s["id"] for s in old_ships}, {s["id"] for s in current}
         added = [s["zh"] for s in current if s["id"] not in old_ids] if old_ships else []
         removed = len(old_ids - new_ids) if old_ships else 0
-        meta.update({"gameVersion": label, "gpSha256": gp_sha, "moSha256": mo_sha, "count": len(current), "shipsUpdated": now})
+        meta.update({"gameVersion": label, "gpSha256": gp_sha, "moSha256": mo_sha, "schema": ships.SCHEMA,
+                     "count": len(current), "shipsUpdated": now})
         note = "；新增 " + "、".join(added[:6]) + ("等 %d 艘" % len(added) if len(added) > 6 else "") if added else ""
         note += "；下架 %d 艘" % removed if removed else ""
         changes.append("舰船数据 %s，%d 艘%s" % (label, len(current), note))

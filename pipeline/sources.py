@@ -4,11 +4,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
+import urllib.error
+import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "korabli-pocket-data/1.0"}
 GP_REPO = "DDFantasyV/MK_RU_Data"
 GP_URL = "https://raw.githubusercontent.com/%s/main/Live/latest/content/GameParams_py3.data" % GP_REPO
+SPLASH_BASE = "https://raw.githubusercontent.com/%s/main/Live/latest/" % GP_REPO  # 船体伤害判定盒和模型放在同一目录
+SPLASH_MAX_BYTES = 1 << 20
 MO_URL = "https://raw.githubusercontent.com/DDFantasyV/Korabli_localization_chs/main/texts/ru/LC_MESSAGES/global.mo"
 VEHICLES_RU_URL = "https://vortex.korabli.su/api/encyclopedia/ru/vehicles/"
 PR_EXPECTED_URL = "https://api.wows-numbers.com/personal/rating/expected/json/"
@@ -61,6 +67,39 @@ def download_inputs(out_dir: str) -> dict:
         print("版本号识别失败：%s" % e)
         paths["version"] = "latest"
     return paths
+
+
+def download_splash(jobs: list[tuple[str, str]], out_dir: str, workers: int = 8) -> int:
+    """下载船体伤害判定盒（.splash，只当数据读）。jobs = [(模型路径, 本地文件名)]，模型路径已由 ships.splash_file 校验过。
+    本地已有的跳过，404（社区仓库没有这艘船）跳过，其余失败重试 3 次。返回新下载的个数。"""
+    os.makedirs(out_dir, exist_ok=True)
+    todo = [(m, fn) for m, fn in jobs if not os.path.exists(os.path.join(out_dir, fn))]
+
+    def one(job) -> bool:
+        model, fn = job
+        url = SPLASH_BASE + urllib.parse.quote(model[: -len(".model")] + ".splash")
+        for attempt in range(3):
+            try:
+                data = get(url, timeout=60)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return False
+            except (OSError, ValueError):
+                pass
+            time.sleep(1 + 2 * attempt)
+        else:
+            return False
+        if not data or len(data) > SPLASH_MAX_BYTES:  # 判定盒文件只有几 KB，异常大小不要
+            return False
+        path = os.path.join(out_dir, fn)
+        with open(path + ".tmp", "wb") as fh:
+            fh.write(data)
+        os.replace(path + ".tmp", path)
+        return True
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return sum(1 for ok in ex.map(one, todo) if ok)
 
 
 def pr_expected(known_ids: set[int]) -> dict[str, list]:

@@ -2,7 +2,8 @@
 
 战舰世界俄服（«Мир кораблей»，Lesta Games）手机助手，做成网页应用（PWA），添加到主屏幕后像 App 一样使用。
 
-- **舰船对比**：最多 4 艘并排比较船体、主炮、副炮、鱼雷、防空、消耗品；装甲按部位给出毫米数（艏艉 / 中段甲板、侧板、主装甲带、装甲甲板、炮塔、炮座等）和“艏艉被碾压口径”。数值按游戏代码里的公式换算成港口显示值（满级配件，不含舰长技能和升级品）。
+- **舰船对比**：最多 4 艘并排比较船体、主炮、副炮、鱼雷、防空、消耗品、作战指令（F 键技能）；装甲按部位给出毫米数（艏艉 / 中段甲板、侧板、主装甲带、装甲甲板、炮塔、炮座等）、“艏艉被碾压口径”和核心区位置；船体有各部位血量上限和弹射起步；主炮、副炮有水平 / 垂直散布公式。数值按游戏代码里的公式换算成港口显示值（满级配件，不含舰长技能和升级品）。
+- **单船详情**：逐块装甲厚度、几个距离的散布表、副炮弹道（伤害、穿深、点火、初速）、作战指令的效果和准备进度。
 - **战绩**：只用俄服官网接口（vortex.korabli.su）：各模式总览、PR、最高纪录、每艘船的战绩和排序；单船详情里可以看 yuyuko 单船榜前 50 名。
 - **自动更新**：GitHub Actions 每天检查一次游戏数据，游戏更新后自动重新生成舰船数据并发布。
 - **离线可用**：舰船数据随网页缓存，没网也能对比。
@@ -18,7 +19,7 @@ npm run data         # 下载最新游戏数据并重新生成 public/data
 npm run build
 ```
 
-数据管线在 `pipeline/`：下载游戏参数文件后用受限的反序列化器读取（只允许内置容器类型，游戏类一律换成空壳），生成 `public/data/ships.json`、`pr.json`、`meta.json`。
+数据管线在 `pipeline/`：下载游戏参数文件后用受限的反序列化器读取（只允许内置容器类型，游戏类一律换成空壳），生成 `public/data/ships.json`、`plates.json`（逐块装甲，详情页才用）、`pr.json`、`meta.json`。核心区位置由社区仓库里的船体伤害判定盒（`.splash`，只读取盒子坐标）估算。
 
 ## 部署
 
@@ -30,9 +31,9 @@ npm run build
 
 | 内容 | 来源 |
 | --- | --- |
-| 舰船参数（GameParams） | [DDFantasyV/MK_RU_Data](https://github.com/DDFantasyV/MK_RU_Data)：俄服客户端每个版本的拆包 |
+| 舰船参数（GameParams）、船体伤害判定盒 | [DDFantasyV/MK_RU_Data](https://github.com/DDFantasyV/MK_RU_Data)：俄服客户端每个版本的拆包 |
 | 中文船名、消耗品名 | [DDFantasyV/Korabli_localization_chs](https://github.com/DDFantasyV/Korabli_localization_chs)（Apache-2.0） |
-| 装甲材质名表、港口数值换算公式 | [landaire/wows-toolkit](https://github.com/landaire/wows-toolkit)（MIT） |
+| 装甲材质名表、港口数值换算公式、散布算法、模型尺寸换算 | [landaire/wows-toolkit](https://github.com/landaire/wows-toolkit)（MIT） |
 | 俄文船名、战绩 | 俄服官网接口 vortex.korabli.su |
 | PR 期望值 | [wows-numbers](https://wows-numbers.com)（国际服数据，俄服独有的船没有） |
 | 单船榜 | yuyuko（只含它收录的账号，不是全服） |

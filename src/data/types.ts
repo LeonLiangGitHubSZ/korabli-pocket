@@ -18,6 +18,17 @@ export interface Shell {
   norm?: number;
 }
 
+/** 散布公式参数（游戏算法）：水平半径 = h0 + hk × 距离(km)；垂直 = 水平 × 系数 */
+export interface Dispersion {
+  h0: number;
+  hk: number;
+  /** 垂直 / 水平系数：0 km、delim × 最大射程、最大射程时的值，中间线性变化 */
+  v: [number, number, number];
+  delim: number;
+  /** 这个距离（km）以内游戏还会再收窄水平散布 */
+  taper?: number;
+}
+
 export interface MainBattery {
   cal: number;
   layout: string;
@@ -26,7 +37,11 @@ export interface MainBattery {
   range: number;
   rot180?: number;
   sigma: number;
+  /** 一半炮弹落在散布圈多大比例的半径以内 */
+  sigmaHalf?: number;
+  /** 最大射程处的水平散布（m） */
   disp?: number;
+  dispF?: Dispersion;
   shells: Shell[];
 }
 
@@ -36,10 +51,15 @@ export interface SecondaryGroup {
   barrels: number;
   reload: number;
   shell?: Shell;
+  /** 各组散布参数不同时才有，否则用 Secondary.disp */
+  disp?: Dispersion;
 }
 
 export interface Secondary {
   range: number;
+  sigma?: number;
+  sigmaHalf?: number;
+  disp?: Dispersion;
   groups: SecondaryGroup[];
 }
 
@@ -86,7 +106,19 @@ export type Armor = Partial<Record<ArmorKey, number[]>> & {
   beltMax?: number;
   midFromCit?: boolean;
   turret?: { front?: number; side?: number; top?: number; rear?: number; barbette?: number };
+  /** 核心区位置（m）：top 高出水线多少（负数在水线下），bottom 底部（负数），len 长度。由伤害判定盒估算，约 ±3% */
+  cit?: { top: number; bottom: number; len: number };
 };
+
+/** 逐块装甲：[类别, 中文名, 各位置厚度 mm]，来自 plates.json（详情页才下载） */
+export type Plate = [cat: ArmorKey | "other", label: string, mm: number[]];
+
+export interface PlateData {
+  version: string;
+  ships: Record<string, Plate[]>;
+}
+
+export type HitLocation = "bow" | "st" | "cas" | "ss" | "ssc" | "cit" | "ocit";
 
 export interface Hull {
   hp: number;
@@ -98,6 +130,29 @@ export interface Hull {
   ptz: number;
   size?: [number, number];
   regen?: [number, number];
+  /** 各部位血量上限（打满后再命中这里伤害降低） */
+  hl?: Partial<Record<HitLocation, number>>;
+  /** 弹射起步：航速低于 until 节时推力 × k */
+  boost?: { k: number; until: number };
+  /** 在烟里开火的被发现距离（km） */
+  detSmoke?: number;
+  draft?: number;
+  tonnage?: number;
+}
+
+/** 作战指令（F 键技能） */
+export interface Rage {
+  name: string;
+  desc: string;
+  /** true = 进度满了自动启用，false = 按 F */
+  auto: boolean;
+  dur?: number;
+  /** 每场最多启用次数 */
+  max?: number;
+  /** 效果分几级（每启用一次升一级），fx 里对应写成 “×a / ×b / …” */
+  levels?: number;
+  fx?: string[];
+  progress?: string[];
 }
 
 export interface Ship {
@@ -120,6 +175,7 @@ export interface Ship {
   torp?: Torpedo;
   aa?: AA;
   cons: Consumable[][];
+  rage?: Rage;
 }
 
 export interface ShipData {

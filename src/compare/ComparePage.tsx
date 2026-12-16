@@ -120,7 +120,7 @@ export function ComparePage({ store }: { store: ShipStore }) {
       ) : (
         <div className="empty card">还没选船。点上面的“＋ 添加船只”。</div>
       )}
-      <p className="muted center foot">“艏艉被碾压口径”：主炮口径大于艏艉甲板厚度 × 14.3 时，炮弹能直接压穿。数值为满级配件，未计舰长技能和升级品。</p>
+      <p className="muted center foot">装甲写成“15–60”表示这个部位有几种厚度的板（详情里逐块列出）。“艏艉被碾压口径”：主炮口径大于艏艉甲板最薄处 × 14.3 时，炮弹能直接压穿。核心区位置按游戏伤害判定盒估算，误差约 ±3%。散布是半径（和港口“最大散布”一样）。数值为满级配件，未计舰长技能和升级品。</p>
 
       {picker && (
         <Picker
