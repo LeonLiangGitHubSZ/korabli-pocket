@@ -1,0 +1,54 @@
+// 用真实的 public/data 检查：数据结构没坏，对比表的每一行在每艘船上都能算出来（不报错）
+import { describe, expect, it } from "vitest";
+import { buildSections } from "../compare/rows";
+import type { PrExpected, ShipData } from "./types";
+
+const ships = Object.values(import.meta.glob<ShipData>("../../public/data/ships.json", { eager: true, import: "default" }))[0];
+const pr = Object.values(import.meta.glob<{ data: Record<string, PrExpected> }>("../../public/data/pr.json", { eager: true, import: "default" }))[0];
+
+describe("ships.json", () => {
+  it("数量对得上、ID 和 key 不重复", () => {
+    expect(ships.count).toBe(ships.ships.length);
+    expect(ships.count).toBeGreaterThanOrEqual(300);
+    expect(new Set(ships.ships.map((s) => s.id)).size).toBe(ships.count);
+    expect(new Set(ships.ships.map((s) => s.key)).size).toBe(ships.count);
+  });
+
+  it("每艘船都有名字、等级、血量", () => {
+    for (const s of ships.ships) {
+      expect(s.zh, s.key).toBeTruthy();
+      expect(s.tier, s.key).toBeGreaterThanOrEqual(1);
+      expect(s.tier, s.key).toBeLessThanOrEqual(11);
+      expect(s.hull.hp, s.key).toBeGreaterThan(0);
+    }
+  });
+
+  it("对比表每一行在每艘船上都能算出来", () => {
+    const maxSlots = Math.max(...ships.ships.map((s) => s.cons.length));
+    const rows = buildSections(maxSlots).flatMap((sec) => sec.rows);
+    for (const s of ships.ships) {
+      for (const r of rows) {
+        const c = r.get(s);
+        if (c?.text != null) expect(typeof c.text, `${s.key} ${r.label}`).toBe("string");
+        if (c?.v != null) expect(Number.isFinite(c.v), `${s.key} ${r.label}`).toBe(true);
+      }
+    }
+  });
+
+  it("大和：甲板 32 mm，艏艉被碾压口径 ≥458", () => {
+    const yamato = ships.ships.find((s) => s.key === "PJSB018_Yamato_1944")!;
+    const row = buildSections(5).flatMap((sec) => sec.rows).find((r) => r.label === "艏艉被碾压口径")!;
+    expect(yamato.armor.deckEnds?.[0]).toBe(32);
+    expect(row.get(yamato)?.v).toBe(458);
+  });
+});
+
+describe("pr.json", () => {
+  it("期望值对应的船大多能在 ships.json 里找到", () => {
+    const ids = new Set(ships.ships.map((s) => s.id));
+    const keys = Object.keys(pr.data);
+    expect(keys.length).toBeGreaterThan(300);
+    expect(keys.filter((k) => ids.has(Number(k))).length / keys.length).toBeGreaterThan(0.95);
+    for (const v of Object.values(pr.data)) expect(v).toHaveLength(3);
+  });
+});
