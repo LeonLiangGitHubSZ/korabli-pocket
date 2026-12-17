@@ -14,6 +14,7 @@ export interface Cell {
 }
 
 export interface Row {
+  /** 行名；“\n”是指定的折行位置（标签列很窄，避免折成“单轮伤 / 害”） */
   label: string;
   get: (s: Ship) => Cell | null | undefined;
   better?: "hi" | "lo";
@@ -24,6 +25,9 @@ export interface Section {
   badge?: string;
   rows: Row[];
 }
+
+/** 去掉折行符的行名（查找、测试用） */
+export const plainLabel = (r: Row) => r.label.replace("\n", "");
 
 const n = (v: number | undefined, digits = 2): Cell | null => (v == null ? null : { v, text: num(v, digits) });
 
@@ -72,10 +76,34 @@ function secDisp(s: Ship, f: (d: Dispersion) => string): Cell | null {
   return lines.length ? { text: lines.join("\n") } : null;
 }
 
-export const heDpm = (s: Ship) => {
-  const he = shell(s, "HE");
-  return he && s.main ? (he.dmg * s.main.barrels * 60) / s.main.reload : undefined;
+/** 主炮某弹种的单轮伤害：全部炮管齐射一轮 */
+export const mainSalvo = (s: Ship, type: string) => {
+  const sh = shell(s, type);
+  return sh && s.main ? sh.dmg * s.main.barrels : undefined;
 };
+
+/** 主炮某弹种的每分钟伤害 = 单轮 × 60 ÷ 装填（不算点火、进水） */
+export const mainDpm = (s: Ship, type: string) => {
+  const v = mainSalvo(s, type);
+  return v != null && s.main?.reload ? (v * 60) / s.main.reload : undefined;
+};
+
+/** 一组副炮的每分钟伤害 */
+export const groupDpm = (g: SecondaryGroup) => (g.shell && g.reload ? (g.shell.dmg * g.barrels * 60) / g.reload : undefined);
+
+/** 副炮每分钟伤害：所有副炮合计（实际一侧通常只有一部分能开火） */
+export const secDpm = (s: Ship) => {
+  const v = (s.sec?.groups ?? []).map(groupDpm).filter((x): x is number => x != null);
+  return v.length ? v.reduce((a, b) => a + b, 0) : undefined;
+};
+
+/** 主炮每个弹种：单发伤害、单轮伤害、每分钟伤害，再接这个弹种特有的行 */
+const shellRows = (type: string, extra: Row[]): Row[] => [
+  { label: `${type} 伤害`, get: (s) => n(shell(s, type)?.dmg, 0), better: "hi" },
+  { label: `${type} 单轮\n伤害`, get: (s) => n(mainSalvo(s, type), 0), better: "hi" },
+  { label: `${type} 每分钟\n伤害`, get: (s) => n(mainDpm(s, type), 0), better: "hi" },
+  ...extra,
+];
 
 export function buildSections(maxSlots: number): Section[] {
   return [
@@ -92,7 +120,7 @@ export function buildSections(maxSlots: number): Section[] {
       title: "船体",
       rows: [
         { label: "血量", get: (s) => n(s.hull.hp, 0), better: "hi" },
-        { label: "上层建筑血量", get: (s) => hlCell(s, "ss") },
+        { label: "上层建筑\n血量", get: (s) => hlCell(s, "ss") },
         { label: "舯部血量", get: (s) => hlCell(s, "cas") },
         { label: "艏部血量", get: (s) => hlCell(s, "bow") },
         { label: "艉部血量", get: (s) => hlCell(s, "st") },
@@ -105,7 +133,7 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "转弯半径 m", get: (s) => n(s.hull.turn, 0), better: "lo" },
         { label: "水面隐蔽 km", get: (s) => n(s.hull.det), better: "lo" },
         { label: "空中隐蔽 km", get: (s) => n(s.hull.detAir), better: "lo" },
-        { label: "烟中开火被发现 km", get: (s) => n(s.hull.detSmoke), better: "lo" },
+        { label: "烟中开火\n被发现 km", get: (s) => n(s.hull.detSmoke), better: "lo" },
         { label: "鱼雷防护 %", get: (s) => n(s.hull.ptz, 0), better: "hi" },
       ],
     },
@@ -123,14 +151,14 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "炮塔正面", get: (s) => n(s.armor.turret?.front, 0), better: "hi" },
         { label: "炮座", get: (s) => n(s.armor.turret?.barbette ?? s.armor.barbette?.at(-1), 0), better: "hi" },
         {
-          label: "核心区高度 m",
+          label: "核心区\n高度 m",
           get: (s) => { const c = s.armor.cit; return c ? { v: c.top, text: signed(c.top) } : null; },
           better: "lo",
         },
         { label: "核心区长 m", get: (s) => n(s.armor.cit?.len, 0) },
         { label: "船长 m", get: (s) => (s.hull.size ? { v: s.hull.size[0], text: num(s.hull.size[0], 1), sub: `宽 ${num(s.hull.size[1], 1)}` } : null) },
         {
-          label: "艏艉被碾压口径",
+          label: "艏艉被碾压\n口径",
           get: (s) => { const d = s.armor.deckEnds?.[0]; return d ? { v: overmatchCaliber(d), text: `≥${overmatchCaliber(d)}` } : null; },
           better: "hi",
         },
@@ -149,7 +177,7 @@ export function buildSections(maxSlots: number): Section[] {
           get: (s) => (s.main ? { v: s.main.sigma, text: num(s.main.sigma), sub: s.main.sigmaHalf ? `半数落在 ${num(s.main.sigmaHalf * 100, 0)}% 内` : undefined } : null),
           better: "hi",
         },
-        { label: "最大射程散布 m", get: (s) => n(s.main?.disp, 0), better: "lo" },
+        { label: "最大射程\n散布 m", get: (s) => n(s.main?.disp, 0), better: "lo" },
         {
           label: "水平散布 m",
           get: (s) => { const d = s.main?.dispF; return d ? { text: formulaCell(d) } : null; },
@@ -159,7 +187,7 @@ export function buildSections(maxSlots: number): Section[] {
           get: (s) => { const d = s.main?.dispF; return d ? { text: ratioCell(d) } : null; },
         },
         {
-          label: "10 km 水平散布 m",
+          label: "10 km \n水平散布 m",
           get: (s) => {
             const m = s.main, d = m?.dispF;
             if (!m || !d || m.range < 10) return null;
@@ -168,14 +196,12 @@ export function buildSections(maxSlots: number): Section[] {
           },
           better: "lo",
         },
-        { label: "HE 伤害", get: (s) => n(shell(s, "HE")?.dmg, 0), better: "hi" },
-        { label: "HE 穿深 mm", get: (s) => n(shell(s, "HE")?.pen, 0), better: "hi" },
-        { label: "HE 点火 %", get: (s) => n(shell(s, "HE")?.fire, 1), better: "hi" },
-        { label: "HE 每分钟伤害", get: (s) => n(heDpm(s), 0), better: "hi" },
-        { label: "AP 伤害", get: (s) => n(shell(s, "AP")?.dmg, 0), better: "hi" },
-        { label: "AP 初速 m/s", get: (s) => n(shell(s, "AP")?.v, 0), better: "hi" },
-        { label: "SAP 伤害", get: (s) => n(shell(s, "SAP")?.dmg, 0), better: "hi" },
-        { label: "SAP 穿深 mm", get: (s) => n(shell(s, "SAP")?.pen, 0), better: "hi" },
+        ...shellRows("HE", [
+          { label: "HE 穿深 mm", get: (s) => n(shell(s, "HE")?.pen, 0), better: "hi" },
+          { label: "HE 点火 %", get: (s) => n(shell(s, "HE")?.fire, 1), better: "hi" },
+        ]),
+        ...shellRows("AP", [{ label: "AP 初速 m/s", get: (s) => n(shell(s, "AP")?.v, 0), better: "hi" }]),
+        ...shellRows("SAP", [{ label: "SAP 穿深 mm", get: (s) => n(shell(s, "SAP")?.pen, 0), better: "hi" }]),
       ],
     },
     {
@@ -188,6 +214,7 @@ export function buildSections(maxSlots: number): Section[] {
         },
         { label: "装填 s", get: (s) => perGroup(s, (g) => g.reload, 2), better: "lo" },
         { label: "伤害", get: (s) => perGroup(s, (g) => g.shell?.dmg, 0), better: "hi" },
+        { label: "每分钟伤害", get: (s) => n(secDpm(s), 0), better: "hi" },
         { label: "穿深 mm", get: (s) => perGroup(s, (g) => g.shell?.pen, 0), better: "hi" },
         { label: "点火 %", get: (s) => perGroup(s, (g) => g.shell?.fire, 1), better: "hi" },
         { label: "初速 m/s", get: (s) => perGroup(s, (g) => g.shell?.v, 0), better: "hi" },
@@ -195,7 +222,7 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "水平散布 m", get: (s) => secDisp(s, formulaCell) },
         { label: "垂直系数", get: (s) => secDisp(s, ratioCell) },
         {
-          label: "5 km 水平散布 m",
+          label: "5 km \n水平散布 m",
           get: (s) => {
             const sec = s.sec, d = sec?.disp ?? sec?.groups[0]?.disp;
             if (!sec || !d || sec.range < 5) return null;
@@ -229,7 +256,7 @@ export function buildSections(maxSlots: number): Section[] {
         better: "hi",
         get: (s: Ship) => { const a = s.aa?.[k]; return a ? { v: a.dps, text: String(a.dps), sub: `@${num(a.range, 1)} km` } : null; },
       })).concat([
-        { label: "黑云（个 × 伤害）", better: "hi", get: (s: Ship) => { const f = s.aa?.flak; return f ? { v: f.n * f.dmg, text: `${f.n}×${f.dmg}` } : null; } },
+        { label: "黑云\n（个 × 伤害）", better: "hi", get: (s: Ship) => { const f = s.aa?.flak; return f ? { v: f.n * f.dmg, text: `${f.n}×${f.dmg}` } : null; } },
       ]),
     },
     {
@@ -239,7 +266,7 @@ export function buildSections(maxSlots: number): Section[] {
         get: (s: Ship) => (s.cons[i] ? { cons: s.cons[i] } : null),
       })).concat([
         {
-          label: "作战指令（F）",
+          label: "作战指令\n（F）",
           get: (s: Ship) => (s.rage ? { text: s.rage.name, sub: s.rage.auto ? "自动启用" : "按 F 启用" } : null),
         },
       ]),

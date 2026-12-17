@@ -1,14 +1,11 @@
 // 选船面板：中文 / 俄文 / 英文代号 / 类别（如“测试”）搜索 + 等级、舰种、国家筛选
 import { useMemo, useState } from "react";
 import { Sheet } from "../components/Sheet";
+import { EMPTY_FILTER, passFilter, ShipFilters, TYPE_ICON, type ShipFilter } from "../components/ShipFilters";
 import { TestBadge } from "../components/ShipName";
 import type { Ship } from "../data/types";
 import { ROMAN } from "../lib/format";
 
-export const TYPES: [string, string][] = [
-  ["Battleship", "战列"], ["Cruiser", "巡洋"], ["Destroyer", "驱逐"], ["AirCarrier", "航母"], ["Submarine", "潜艇"],
-];
-export const TYPE_ICON: Record<string, string> = { Battleship: "🛡", Cruiser: "⚔", Destroyer: "⚡", AirCarrier: "✈", Submarine: "◒" };
 const LIMIT = 150;
 
 interface Props {
@@ -19,13 +16,6 @@ interface Props {
   onClose: () => void;
 }
 
-function toggle<T>(set: Set<T>, v: T): Set<T> {
-  const next = new Set(set);
-  if (next.has(v)) next.delete(v);
-  else next.add(v);
-  return next;
-}
-
 export function matches(s: Ship, q: string): boolean {
   if (!q) return true;
   const t = q.toLowerCase();
@@ -34,18 +24,8 @@ export function matches(s: Ship, q: string): boolean {
 
 export function Picker({ ships, picked, max, onToggle, onClose }: Props) {
   const [q, setQ] = useState("");
-  const [tiers, setTiers] = useState<Set<number>>(new Set());
-  const [types, setTypes] = useState<Set<string>>(new Set());
-  const [nations, setNations] = useState<Set<string>>(new Set());
-  const nationList = useMemo(() => {
-    const m = new Map<string, string>();
-    ships.forEach((s) => m.set(s.nation, s.nationZh));
-    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], "zh"));
-  }, [ships]);
-  const list = useMemo(
-    () => ships.filter((s) => (!tiers.size || tiers.has(s.tier)) && (!types.size || types.has(s.type)) && (!nations.size || nations.has(s.nation)) && matches(s, q.trim())),
-    [ships, q, tiers, types, nations],
-  );
+  const [filter, setFilter] = useState<ShipFilter>(EMPTY_FILTER);
+  const list = useMemo(() => ships.filter((s) => passFilter(filter, s) && matches(s, q.trim())), [ships, q, filter]);
   const full = picked.length >= max;
   return (
     <Sheet
@@ -54,21 +34,7 @@ export function Picker({ ships, picked, max, onToggle, onClose }: Props) {
       onClose={onClose}
       head={
         <>
-          <div className="filters">
-            {Array.from({ length: 11 }, (_, i) => i + 1).map((t) => (
-              <button key={t} className={tiers.has(t) ? "on" : ""} onClick={() => setTiers(toggle(tiers, t))}>{ROMAN[t]}</button>
-            ))}
-          </div>
-          <div className="filters">
-            {TYPES.map(([k, l]) => (
-              <button key={k} className={types.has(k) ? "on" : ""} onClick={() => setTypes(toggle(types, k))}>{TYPE_ICON[k]} {l}</button>
-            ))}
-          </div>
-          <div className="filters scroll">
-            {nationList.map(([k, l]) => (
-              <button key={k} className={nations.has(k) ? "on" : ""} onClick={() => setNations(toggle(nations, k))}>{l}</button>
-            ))}
-          </div>
+          <ShipFilters ships={ships} value={filter} onChange={setFilter} />
           <div className="muted pick-hint">{full ? `已选满 ${max} 艘，点已选的船可以取消` : `已选 ${picked.length} / ${max}`} · 共 {list.length} 艘</div>
         </>
       }

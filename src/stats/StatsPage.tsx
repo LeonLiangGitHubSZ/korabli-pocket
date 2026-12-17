@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ShipName } from "../components/ShipName";
 import { loadPrExpected, useAsync, type ShipStore } from "../data/load";
-import { TYPES, TYPE_ICON } from "../compare/Picker";
+import { EMPTY_FILTER, passFilter, ShipFilters, type ShipFilter } from "../components/ShipFilters";
 import { ago, avg, date, int, num, pct } from "../lib/format";
 import { load, save } from "../lib/storage";
 import { MODES, fetchAccount, fetchShipStats, readCache, searchAccount, writeCache, type AccountInfo, type RawStats } from "./api";
@@ -85,13 +85,15 @@ function AccountStats({ id, store, onReset }: { id: number; store: ShipStore; on
   const pr = useAsync(loadPrExpected);
   const exp = pr.value ?? new Map();
   const [sort, setSort] = useState<SortKey>(() => load<SortKey>("statSort", "battles"));
-  const [type, setType] = useState<string>("");
+  const [filter, setFilter] = useState<ShipFilter>(EMPTY_FILTER);
   const [minBattles, setMinBattles] = useState(() => load<number>("statMin", 0));
   const [open, setOpen] = useState<StatRow | null>(null);
 
   const info = acc.data?.value;
   const modes = MODES.filter((m) => (info?.stats[m.key]?.battles_count ?? 0) > 0 || m.key === "pvp");
   const rows = useMemo(() => Object.entries(ships.data?.value ?? {}).map(([sid, s]) => toRow(Number(sid), s)), [ships.data]);
+  // 筛选里的国家只列自己玩过的船的国家
+  const myShips = useMemo(() => rows.map((r) => store.byId.get(r.id)).filter((s) => s != null), [rows, store]);
   const total = useMemo(() => sumRows(rows), [rows]);
   const totalPr = calcPR(rows, exp);
   const accModeStats = info?.stats[mode];
@@ -110,9 +112,9 @@ function AccountStats({ id, store, onReset }: { id: number; store: ShipStore; on
       }
     };
     return rows
-      .filter((r) => r.battles >= minBattles && (!type || store.byId.get(r.id)?.type === type))
+      .filter((r) => r.battles >= minBattles && passFilter(filter, store.byId.get(r.id)))
       .sort((a, b) => key(b) - key(a) || b.battles - a.battles);
-  }, [rows, sort, type, minBattles, exp, store]);
+  }, [rows, sort, filter, minBattles, exp, store]);
 
   const setModeSaved = (m: string) => { setMode(m); save("statMode", m); };
   const busy = acc.busy || ships.busy;
@@ -185,18 +187,16 @@ function AccountStats({ id, store, onReset }: { id: number; store: ShipStore; on
 
           <section className="card">
             <h2>各船战绩 · 我的船排名（{list.length} 艘）</h2>
+            {/* 和选船面板一样：等级、舰种、国家各一行（可多选），再是场次、排序 */}
+            <ShipFilters ships={myShips} value={filter} onChange={setFilter} />
             <div className="filters">
-              {SORTS.map(([k, l]) => (
-                <button key={k} className={sort === k ? "on" : ""} onClick={() => { setSort(k); save("statSort", k); }}>按{l}</button>
+              {[0, 10, 30].map((n) => (
+                <button key={n} className={minBattles === n ? "on" : ""} onClick={() => { setMinBattles(n); save("statMin", n); }}>{n ? `≥${n} 场` : "不限场次"}</button>
               ))}
             </div>
             <div className="filters">
-              <button className={!type ? "on" : ""} onClick={() => setType("")}>全部</button>
-              {TYPES.map(([k, l]) => (
-                <button key={k} className={type === k ? "on" : ""} onClick={() => setType(type === k ? "" : k)}>{TYPE_ICON[k]} {l}</button>
-              ))}
-              {[0, 10, 30].map((n) => (
-                <button key={n} className={minBattles === n ? "on" : ""} onClick={() => { setMinBattles(n); save("statMin", n); }}>{n ? `≥${n} 场` : "不限场次"}</button>
+              {SORTS.map(([k, l]) => (
+                <button key={k} className={sort === k ? "on" : ""} onClick={() => { setSort(k); save("statSort", k); }}>按{l}</button>
               ))}
             </div>
             <table className="list">

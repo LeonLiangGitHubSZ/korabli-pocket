@@ -3,12 +3,12 @@ import type { ReactNode } from "react";
 import { Sheet } from "../components/Sheet";
 import { ShipName } from "../components/ShipName";
 import { loadPlates, useAsync } from "../data/load";
-import type { ArmorKey, Dispersion, HitLocation, Plate, Rage, Shell, Ship } from "../data/types";
+import type { ArmorKey, Dispersion, HitLocation, MainBattery, Plate, Rage, Shell, Ship } from "../data/types";
 import { apPen, distanceColumns, hasBallistics } from "../lib/ballistics";
 import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
 import { int, num, signed } from "../lib/format";
 import { ConsSlot } from "./Consumables";
-import { heDpm, hlText, overmatchCaliber } from "./rows";
+import { groupDpm, hlText, overmatchCaliber, secDpm } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
@@ -34,8 +34,9 @@ function Grid({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-function shellLines(x: Shell): string[] {
-  const out = [`伤害 ${x.dmg}`, `初速 ${x.v} m/s`, `弹重 ${num(x.mass, 1)} kg`];
+/** 炮弹参数一行；withDmg = false 时不写伤害（主炮伤害在伤害表里，副炮单独写） */
+function shellLines(x: Shell, withDmg = true): string[] {
+  const out = [...(withDmg ? [`伤害 ${x.dmg}`] : []), `初速 ${x.v} m/s`, `弹重 ${num(x.mass, 1)} kg`];
   if (x.pen) out.push(`穿深 ${x.pen} mm`);
   if (x.type === "AP" && x.krupp > 0 && hasBallistics(x)) out.push(`出膛穿深 ${Math.round(apPen(x, x.v))} mm`);
   if (x.fire) out.push(`点火 ${num(x.fire, 1)}%`);
@@ -47,6 +48,28 @@ function shellLines(x: Shell): string[] {
   if (x.ric) out.push(`跳弹 ${x.ric[0]}°–${x.ric[1]}°`);
   out.push(`空阻 ${x.drag}`);
   return out;
+}
+
+/** 主炮每个弹种的单发 / 单轮 / 每分钟伤害 */
+function DamageTable({ m }: { m: MainBattery }) {
+  const list = m.shells.filter((x) => x.dmg > 0);
+  if (!list.length) return null;
+  return (
+    <>
+      <table className="mini">
+        <thead><tr><th>弹种</th><th>单发<br />伤害</th><th>单轮<br />伤害</th><th>每分钟<br />伤害</th></tr></thead>
+        <tbody>
+          {list.map((x, i) => (
+            <tr key={i}>
+              <td>{x.type}</td><td>{x.dmg}</td><td>{x.dmg * m.barrels}</td>
+              <td>{m.reload ? Math.round((x.dmg * m.barrels * 60) / m.reload) : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">单轮 = {m.barrels} 门炮齐射一轮；每分钟 = 单轮 × 60 ÷ 装填 {num(m.reload)} s，不含点火、进水。</p>
+    </>
+  );
 }
 
 /** 装甲类别：这一类所有板的厚度，从薄到厚 */
@@ -220,7 +243,6 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
             ["射程", `${num(s.main.range)} km`],
             ["180° 转向", s.main.rot180 != null ? `${num(s.main.rot180, 1)} s` : null],
             ["最大射程散布", s.main.disp != null ? `${s.main.disp} m` : null],
-            ["HE 每分钟伤害", heDpm(s) ? Math.round(heDpm(s)!) : null],
           ]} />
           {s.main.dispF ? (
             <>
@@ -229,8 +251,9 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
             </>
           ) : <Grid items={[["Sigma", num(s.main.sigma)]]} />}
           <h3>炮弹</h3>
+          <DamageTable m={s.main} />
           {s.main.shells.map((x, i) => (
-            <div className="shell" key={i}><b>{x.type}</b> <span className="muted">{shellLines(x).join(" · ")}</span></div>
+            <div className="shell" key={i}><b>{x.type}</b> <span className="muted">{shellLines(x, false).join(" · ")}</span></div>
           ))}
         </section>
       )}
@@ -238,11 +261,15 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
       {s.sec && (
         <section className="card">
           <h2>副炮（射程 {num(s.sec.range)} km）</h2>
+          <Grid items={[["每分钟伤害", secDpm(s) ? `${Math.round(secDpm(s)!)}（所有副炮合计，实际一侧通常只有一部分能开火）` : null]]} />
           {s.sec.groups.map((g, i) => (
             <div className="shell" key={i}>
               <b>{g.cal} mm × {g.barrels}</b>{" "}
               <span className="muted">
-                {[`${g.mounts} 座`, `装填 ${num(g.reload)} s`, ...(g.shell ? shellLines(g.shell).map((x) => x.replace(/^伤害/, `${g.shell!.type} 伤害`)) : [])].join(" · ")}
+                {[
+                  `${g.mounts} 座`, `装填 ${num(g.reload)} s`,
+                  ...(g.shell ? [`${g.shell.type} 伤害 ${g.shell.dmg}`, `每分钟伤害 ${Math.round(groupDpm(g) ?? 0)}`, ...shellLines(g.shell, false)] : []),
+                ].join(" · ")}
               </span>
             </div>
           ))}

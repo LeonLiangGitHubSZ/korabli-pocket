@@ -1,7 +1,7 @@
 // 用真实的 public/data 检查：数据结构没坏，对比表的每一行在每艘船上都能算出来（不报错）
 import { describe, expect, it } from "vitest";
 import { matches } from "../compare/Picker";
-import { buildSections } from "../compare/rows";
+import { buildSections, plainLabel } from "../compare/rows";
 import type { PlateData, PrExpected, ShipData } from "./types";
 
 const ships = Object.values(import.meta.glob<ShipData>("../../public/data/ships.json", { eager: true, import: "default" }))[0];
@@ -39,7 +39,7 @@ describe("ships.json", () => {
 
   it("大和：甲板 32 mm，艏艉被碾压口径 ≥458", () => {
     const yamato = ships.ships.find((s) => s.key === "PJSB018_Yamato_1944")!;
-    const row = buildSections(5).flatMap((sec) => sec.rows).find((r) => r.label === "艏艉被碾压口径")!;
+    const row = buildSections(5).flatMap((sec) => sec.rows).find((r) => plainLabel(r) === "艏艉被碾压口径")!;
     expect(yamato.armor.deckEnds?.[0]).toBe(32);
     expect(row.get(yamato)?.v).toBe(458);
   });
@@ -48,7 +48,7 @@ describe("ships.json", () => {
 describe("新增数据", () => {
   const find = (key: string) => ships.ships.find((s) => s.key === key)!;
   const rows = buildSections(5).flatMap((sec) => sec.rows);
-  const cell = (label: string, key: string) => rows.find((r) => r.label === label)!.get(find(key));
+  const cell = (label: string, key: string) => rows.find((r) => plainLabel(r) === label)!.get(find(key));
 
   it("莫昂宗德：舯部甲板 15 和 60 mm 两块都显示，上层建筑血量 5000", () => {
     expect(cell("中段甲板", "PRSC540_Moonsund_1965")?.text).toBe("15–60");
@@ -65,6 +65,15 @@ describe("新增数据", () => {
     expect(cell("水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("6.9×R\n+78");
     expect(cell("垂直系数", "PJSB018_Yamato_1944")?.text).toBe("0.2~0.6\n(R=50%)\n~0.8");
     expect(cell("10 km 水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("147");
+  });
+
+  it("大和：每个弹种的单轮 / 每分钟伤害（9 门炮、装填 29 s），副炮每分钟伤害合计", () => {
+    expect(cell("HE 单轮伤害", "PJSB018_Yamato_1944")?.text).toBe("65700"); // 7300 × 9
+    expect(cell("HE 每分钟伤害", "PJSB018_Yamato_1944")?.text).toBe("135931"); // 65700 × 60 / 29
+    expect(cell("AP 单轮伤害", "PJSB018_Yamato_1944")?.text).toBe("133200"); // 14800 × 9
+    expect(cell("AP 每分钟伤害", "PJSB018_Yamato_1944")?.text).toBe("275586");
+    // 副炮：155 mm 6 管 12 s（2600）+ 127 mm 12 管 5 s 和 6 s（2100）= 78000 + 302400 + 252000
+    expect(cell("每分钟伤害", "PJSB018_Yamato_1944")?.text).toBe("632400");
   });
 
   it("总统有弹射起步，红旗有作战指令", () => {
