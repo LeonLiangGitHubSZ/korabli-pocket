@@ -1,6 +1,7 @@
-// 选船面板：中文 / 俄文 / 英文代号搜索 + 等级、舰种、国家筛选
+// 选船面板：中文 / 俄文 / 英文代号 / 类别（如“测试”）搜索 + 等级、舰种、国家筛选
 import { useMemo, useState } from "react";
 import { Sheet } from "../components/Sheet";
+import { TestBadge } from "../components/ShipName";
 import type { Ship } from "../data/types";
 import { ROMAN } from "../lib/format";
 
@@ -28,7 +29,7 @@ function toggle<T>(set: Set<T>, v: T): Set<T> {
 export function matches(s: Ship, q: string): boolean {
   if (!q) return true;
   const t = q.toLowerCase();
-  return s.zh.toLowerCase().includes(t) || (s.ru ?? "").toLowerCase().includes(t) || s.key.toLowerCase().includes(t);
+  return s.zh.toLowerCase().includes(t) || (s.ru ?? "").toLowerCase().includes(t) || s.key.toLowerCase().includes(t) || s.groupZh.includes(t);
 }
 
 export function Picker({ ships, picked, max, onToggle, onClose }: Props) {
@@ -48,7 +49,7 @@ export function Picker({ ships, picked, max, onToggle, onClose }: Props) {
   const full = picked.length >= max;
   return (
     <Sheet
-      title={<input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜船名：中文 / 俄文 / 英文" autoFocus />}
+      title={<input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜船名：中文 / 俄文 / 英文，或“测试”" autoFocus />}
       closeText="完成"
       onClose={onClose}
       head={
@@ -78,7 +79,7 @@ export function Picker({ ships, picked, max, onToggle, onClose }: Props) {
           <button key={s.id} className={"row" + (sel ? " sel" : "")} onClick={() => (sel || !full) && onToggle(s.id)} disabled={!sel && full}>
             <span className="t tier">{ROMAN[s.tier]}</span>
             <span className="n">
-              <b>{TYPE_ICON[s.type]} {s.zh}</b>
+              <b>{TYPE_ICON[s.type]} {s.zh}<TestBadge ship={s} /></b>
               <span className="muted">{[s.ru, s.nationZh, s.groupZh].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="pick">{sel ? "✓" : "＋"}</span>

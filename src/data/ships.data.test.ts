@@ -1,5 +1,6 @@
 // 用真实的 public/data 检查：数据结构没坏，对比表的每一行在每艘船上都能算出来（不报错）
 import { describe, expect, it } from "vitest";
+import { matches } from "../compare/Picker";
 import { buildSections } from "../compare/rows";
 import type { PlateData, PrExpected, ShipData } from "./types";
 
@@ -69,6 +70,15 @@ describe("新增数据", () => {
   it("总统有弹射起步，红旗有作战指令", () => {
     expect(cell("弹射起步", "PASB520_President")?.text).toBe("推力 ×1.75");
     expect(cell("作战指令（F）", "PRSB530_Krasnoe_Znamya")?.text).toBe("即时攻击反制");
+  });
+
+  it("测试中的船：有 test 标记、类别写“测试”，搜“测试”能全部找到", () => {
+    const tests = ships.ships.filter((s) => s.test);
+    expect(tests.length).toBeGreaterThan(0);
+    for (const s of tests) expect(s.groupZh.startsWith("测试"), s.key).toBe(true);
+    expect(cell("类别", "PWSC110_Konung")?.text).toBe("测试");
+    expect(ships.ships.filter((s) => matches(s, "测试")).map((s) => s.key)).toEqual(expect.arrayContaining(tests.map((s) => s.key)));
+    expect(matches(find("PJSB018_Yamato_1944"), "测试")).toBe(false);
   });
 
   it("plates.json：每艘船都有逐块装甲", () => {

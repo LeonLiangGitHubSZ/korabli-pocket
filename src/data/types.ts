@@ -168,6 +168,8 @@ export interface Ship {
   nationZh: string;
   group: string;
   groupZh: string;
+  /** 正在测试的船（数值会随测试调整） */
+  test?: boolean;
   hull: Hull;
   armor: Armor;
   main?: MainBattery;

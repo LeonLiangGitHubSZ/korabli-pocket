@@ -212,6 +212,14 @@ class DataTest(unittest.TestCase):
         self.assertEqual(y["main"]["cal"], 460)
         self.assertEqual(y["aa"]["flak"]["dmg"], 1610)
 
+    def test_test_ships(self):
+        # 正在测试的船也收录：科研线（欧洲巡洋舰“国王”）标“测试”，加值船（贝蒂）标“测试·加值”；正式船没有 test 字段
+        konung, beatty, yamato = self.by["PWSC110_Konung"], self.by["PBSB521_Beatty"], self.by["PJSB018_Yamato_1944"]
+        self.assertEqual((konung["group"], konung["groupZh"], konung.get("test")), ("demoWithoutStats", "测试", True))
+        self.assertEqual((beatty["groupZh"], beatty.get("test")), ("测试·加值", True))
+        self.assertNotIn("test", yamato)
+        self.assertTrue(all(s["group"] in ships.INCLUDED_GROUPS for s in self.data["ships"]))
+
     def test_torpedo_options(self):
         # 基林：满级 Mk17（16.5 km，50100/3 + 1200 = 17900），另可换 Mk16 mod. 1（10.5 km，19033）
         g = self.by["PASD013_Gearing_1945"]["torp"]

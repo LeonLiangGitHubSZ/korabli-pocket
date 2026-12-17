@@ -28,6 +28,9 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .hint { margin: 8px 0 0; }
 .foot { margin: 10px 4px 0; }
 .sub-title { margin: 0 0 4px; }
+.badge { display: inline-block; margin-left: 5px; padding: 2px 5px; border-radius: 6px; font-size: 10px; line-height: 1.2; font-weight: 400; vertical-align: 2px; }
+.badge.test { background: rgba(255, 182, 72, .16); color: var(--warn); }
+.test-note { margin: 0 0 8px; color: var(--warn); }
 .tier { font-size: 11px; color: var(--warn); font-weight: 600; }
 .new { font-size: 10px; color: #111; background: var(--warn); border-radius: 6px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
 .empty { text-align: center; color: var(--sub); padding: 28px 10px; }

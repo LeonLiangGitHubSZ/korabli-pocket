@@ -8,7 +8,7 @@ import { ConsSlot } from "./Consumables";
 import { Picker } from "./Picker";
 import { bestIndexes, buildSections } from "./rows";
 import { ShipDetail } from "./ShipDetail";
-import { ShipName } from "../components/ShipName";
+import { ShipName, TestBadge } from "../components/ShipName";
 
 const MAX = 4;
 const DEFAULT_KEYS = ["PJSB018_Yamato_1944", "PASB018_Iowa_1944", "PGSB108_Bismarck"];
@@ -76,6 +76,7 @@ export function ComparePage({ store }: { store: ShipStore }) {
                   <th key={s.id}>
                     <button className="th-btn" onClick={() => setDetail(s)}>
                       <span className="nm">{s.zh} ›</span>
+                      {s.test && <span className="ru"><TestBadge ship={s} /></span>}
                       <span className="ru">{s.ru}</span>
                     </button>
                   </th>

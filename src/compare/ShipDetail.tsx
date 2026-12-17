@@ -160,6 +160,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
   return (
     <Sheet title={<ShipName ship={s} ru />} onClose={onClose}>
       <p className="muted sub-title">{s.typeZh} · {s.nationZh} · {s.groupZh} · 满级配件</p>
+      {s.test && <p className="muted test-note">这艘船还在测试中，数值会随测试调整，正式上线时可能不一样。</p>}
 
       <section className="card">
         <h2>船体</h2>

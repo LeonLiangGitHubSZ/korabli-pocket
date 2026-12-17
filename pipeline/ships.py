@@ -24,15 +24,18 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gp_safe  # noqa: E402
 
-# 游戏里能玩到的船（排除测试、活动、已下架等）；clan = 军团战租借的复制品，不收
+# 游戏里能玩到的船（排除活动、已下架等）；clan = 军团战租借的复制品，不收
 PLAYABLE_GROUPS = {"upgradeable", "special", "ultimate", "superShip", "start", "specialUnsellable", "earlyAccess"}
+# 正在测试的船（科研 / 加值）：数值会随测试调整，前端标“测试”
+TEST_GROUPS = {"demoWithoutStats", "demoWithoutStatsPrem"}
+INCLUDED_GROUPS = PLAYABLE_GROUPS | TEST_GROUPS
 BW_TO_M = 30.0                # BigWorld 距离单位 → 米
 TORPEDO_DAMAGE_DIV = 3.0      # 鱼雷伤害 = alphaDamage / 3 + damage（游戏代码 ModifiersApply.getTorpedoDamage）
 DEFAULT_UW_COEFF = 0.333      # 鱼雷防护基准：floodNodes[0][0] 等于它时防护为 0
 PORT_SHIP_TIME_SCALE = 2.61   # 港口显示转舵时间 = 原始值 × 2 / 2.61（游戏代码常量）
 TICKS_PER_SECOND = 7          # 黑云伤害 = bubbleDamage × 每秒 7 个服务器帧
 SHIP_MODEL_TO_M = 15.0        # 船体模型坐标 1 单位 ≈ 15 米（landaire/wows-toolkit 实测，误差约 ±3%）；水线在 y = 0
-SCHEMA = 2                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
+SCHEMA = 3                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
 DEFAULT_FORSAG_MAX_SPEED = 2.5  # 引擎“起步加力”默认只到 2.5 节（几乎没有效果），比它大才算弹射起步
 
 NATION_ZH = {
@@ -44,6 +47,7 @@ TYPE_ZH = {"Battleship": "战列舰", "Cruiser": "巡洋舰", "Destroyer": "驱�
 GROUP_ZH = {
     "upgradeable": "科研", "special": "加值", "ultimate": "特殊", "superShip": "超级战舰", "clan": "军团",
     "start": "初始", "specialUnsellable": "特殊", "earlyAccess": "抢先体验",
+    "demoWithoutStats": "测试", "demoWithoutStatsPrem": "测试·加值",
 }
 CLASS_ZH = {"Battleship": "战列", "Cruiser": "巡洋", "Destroyer": "驱逐", "AirCarrier": "航母", "Submarine": "潜艇", "Auxiliary": "辅助"}
 
@@ -798,7 +802,7 @@ def build(gp_path: str, mo_path: str, materials_path: str, ru_names: dict[int, s
         if getattr(getattr(obj, "typeinfo", None), "type", None) != "Ship":
             continue
         s = gp_safe.todict(obj)
-        if s.get("group") not in PLAYABLE_GROUPS:
+        if s.get("group") not in INCLUDED_GROUPS:
             continue
         idx = s.get("index") or key.split("_")[0]
         species = s["typeinfo"].get("species")
@@ -840,6 +844,7 @@ def build(gp_path: str, mo_path: str, materials_path: str, ru_names: dict[int, s
             "tier": s.get("level"), "type": species, "typeZh": TYPE_ZH.get(species, species),
             "nation": nation, "nationZh": NATION_ZH.get(nation, nation),
             "group": s.get("group"), "groupZh": GROUP_ZH.get(s.get("group"), s.get("group")),
+            "test": True if s.get("group") in TEST_GROUPS else None,
             "hull": h,
             "armor": armor,
             "main": art,
