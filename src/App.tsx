@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AboutPage } from "./about/AboutPage";
 import { ComparePage } from "./compare/ComparePage";
 import { loadShips, useAsync } from "./data/load";
@@ -14,6 +14,18 @@ export function App() {
   const ships = useAsync(loadShips);
   const [needUpdate, setNeedUpdate] = useState(updateAvailable());
   useEffect(() => onUpdateAvailable(() => setNeedUpdate(true)), []);
+  // 顶部栏的实际高度（含刘海区）写进 --top-h，对比表的船名表头吸顶时贴在它下面
+  const headerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty("--top-h", `${el.offsetHeight}px`);
+    set();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const go = (t: Tab) => {
     setTab(t);
     save("tab", t);
@@ -22,7 +34,7 @@ export function App() {
   const store = ships.value;
   return (
     <>
-      <header className="top">
+      <header className="top" ref={headerRef}>
         <b>Korabli Pocket</b>
         {store && <span className="ver">俄服 {store.data.version.replace("Live ", "")} · {store.data.count} 艘</span>}
       </header>

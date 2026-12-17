@@ -52,23 +52,37 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .chip { flex: none; display: flex; align-items: center; gap: 6px; background: var(--chip); border: 1px solid var(--line); border-radius: 18px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
 .chip .x { background: none; border: 0; color: var(--sub); font-size: 16px; line-height: 1; padding: 0 0 0 2px; }
 .chip.add { background: none; border-style: dashed; color: var(--pri); }
+.chip.more { background: none; color: var(--pri); }
 
-/* 对比表 */
-.cmp-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
-table.cmp { border-collapse: separate; border-spacing: 0; width: 100%; }
-table.cmp th, table.cmp td { padding: 6px; border-bottom: 1px solid var(--line); text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 74px; vertical-align: top; }
-table.cmp td.k, table.cmp th.k { position: sticky; left: 0; z-index: 2; background: var(--card); text-align: left; color: var(--sub); font-weight: 400; font-size: 12px; min-width: 70px; width: 76px; max-width: 82px; white-space: pre-line; }
-table.cmp thead th { position: sticky; top: 0; z-index: 3; background: var(--card2); font-weight: 600; vertical-align: bottom; }
-table.cmp thead th.k { z-index: 4; background: var(--card2); }
+/* 对比表：船名表头单独一张表、吸顶（贴在顶部栏下面），横向滚动跟着下面的表格走；两张表列宽固定才能对齐 */
+.cmp-sticky { position: sticky; top: var(--top-h, 44px); z-index: 5; background: var(--bg); }
+.cmp-head { overflow: hidden; background: var(--card2); border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; }
+.cmp-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
+table.cmp { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+table.cmp th, table.cmp td { padding: 6px; border-bottom: 1px solid var(--line); text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; vertical-align: top; overflow-wrap: anywhere; white-space: pre-line; }
+table.cmp td.k, table.cmp th.k { position: sticky; left: 0; z-index: 2; background: var(--card); text-align: left; color: var(--sub); font-weight: 400; font-size: 12px; white-space: pre-line; }
+table.cmp thead th { background: var(--card2); font-weight: 600; vertical-align: bottom; }
+table.cmp thead th.k { background: var(--card2); }
+table.cmp th.corner { font-size: 10px; line-height: 1.35; color: var(--sub); }
+table.cmp th.corner b { display: block; color: var(--pri); font-weight: 600; }
 .th-btn { background: none; border: 0; padding: 0; text-align: right; width: 100%; }
 .th-btn .nm { display: block; font-size: 13px; color: var(--txt); }
-.th-btn .ru { display: block; font-size: 10px; color: var(--sub); font-weight: 400; }
+.th-btn .ru { display: block; font-size: 10px; color: var(--sub); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.cmp tr.sec td { background: #122030; color: var(--pri); font-weight: 600; text-align: left; }
 table.cmp tr.sec td span { position: sticky; left: 8px; }
+/* 能排序的属性名：虚线下划线；排好序的那一行整行加底色，属性名下面写方向 */
+.k-btn { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 0; text-align: left; color: inherit; font: inherit; white-space: pre-line; }
+.k-btn .lbl { -webkit-text-decoration: underline dotted rgba(142, 163, 184, .6); text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: rgba(142, 163, 184, .6); text-underline-offset: 3px; }
+.k-btn:active .lbl { color: var(--txt); }
+.k-btn .dir { display: block; margin-top: 3px; font-size: 10px; color: var(--pri); font-weight: 600; }
+table.cmp tr.sorted td { background: #1a2c3e; }
+table.cmp tr.sorted td.k { color: var(--pri); }
+/* 表格在后台重画时（选船、排序）稍微变淡；150 ms 内画完就不变淡，免得闪一下 */
+.stale { opacity: .6; transition: opacity .2s .15s; }
+.sort-note { margin: 8px 0 0; font-size: 12px; color: #a9c3dc; line-height: 1.6; }
 td.best { color: var(--good); font-weight: 600; }
 td .sm, .cons .sm { font-size: 10px; color: var(--sub); display: block; font-weight: 400; }
-.pre { white-space: pre-line; }
-td.cons-cell { text-align: left; font-size: 12px; min-width: 96px; }
+td.cons-cell { text-align: left; font-size: 12px; }
 .cons + .cons { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .cons b { font-weight: 500; }
 .cons .fx { color: #a9c3dc; }
@@ -85,6 +99,7 @@ td.cons-cell { text-align: left; font-size: 12px; min-width: 96px; }
 .filters button { flex: none; background: var(--chip); border: 1px solid var(--line); color: var(--sub); border-radius: 14px; padding: 4px 9px; font-size: 12px; }
 .filters button.on { background: var(--pri); color: #fff; border-color: var(--pri); }
 .pick-hint { margin-top: 8px; }
+.pick-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
 .row .t { width: 30px; text-align: center; }
 .row .n { flex: 1; min-width: 0; }

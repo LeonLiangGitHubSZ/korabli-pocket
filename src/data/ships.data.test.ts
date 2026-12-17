@@ -1,7 +1,7 @@
 // 用真实的 public/data 检查：数据结构没坏，对比表的每一行在每艘船上都能算出来（不报错）
 import { describe, expect, it } from "vitest";
 import { matches } from "../compare/Picker";
-import { buildSections, plainLabel } from "../compare/rows";
+import { buildSections, findRow, plainLabel, sortShips } from "../compare/rows";
 import type { PlateData, PrExpected, ShipData } from "./types";
 
 const ships = Object.values(import.meta.glob<ShipData>("../../public/data/ships.json", { eager: true, import: "default" }))[0];
@@ -74,6 +74,19 @@ describe("新增数据", () => {
     expect(cell("AP 每分钟伤害", "PJSB018_Yamato_1944")?.text).toBe("275586");
     // 副炮：155 mm 6 管 12 s（2600）+ 127 mm 12 管 5 s 和 6 s（2100）= 78000 + 302400 + 252000
     expect(cell("每分钟伤害", "PJSB018_Yamato_1944")?.text).toBe("632400");
+  });
+
+  it("排序：副炮每分钟伤害、副炮伤害（几组不同时按最大那组）、等级", () => {
+    const secs = buildSections(5);
+    const trio = ["PJSB018_Yamato_1944", "PASC020_Des_Moines_1948", "PRSC540_Moonsund_1965"].map(find);
+    const order = (key: string, dir: "desc" | "asc") => sortShips(trio, findRow(secs, key)!.row, dir).map((s) => s.zh);
+    expect(order("副炮|每分钟伤害", "desc")).toEqual(["莫昂宗德", "大和", "得梅因"]); // 1018182 > 632400 > 216000
+    expect(order("副炮|伤害", "desc")).toEqual(["大和", "得梅因", "莫昂宗德"]); // 2600（155 mm 那组）> 1800 > 1750
+    expect(order("副炮|伤害", "asc")).toEqual(["莫昂宗德", "得梅因", "大和"]);
+    const dmg = findRow(secs, "副炮|伤害")!.row.get(find("PJSB018_Yamato_1944"));
+    expect(dmg?.v).toBeUndefined(); // 几组不同：不标最好
+    expect(dmg?.sv).toBe(2600);
+    expect(findRow(secs, "基本|等级")!.row.get(find("PJSB018_Yamato_1944"))?.v).toBe(10);
   });
 
   it("总统有弹射起步，红旗有作战指令", () => {

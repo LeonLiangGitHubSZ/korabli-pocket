@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bestIndexes, buildSections, overmatchCaliber, plainLabel } from "./rows";
+import type { Ship } from "../data/types";
+import { bestIndexes, buildSections, findRow, overmatchCaliber, plainLabel, rowKey, sortShips, type Row } from "./rows";
 
 describe("overmatchCaliber", () => {
   it("口径 > 厚度 × 14.3 才能碾压", () => {
@@ -40,5 +41,32 @@ describe("buildSections", () => {
     expect(labels("装甲")).toEqual(expect.arrayContaining(["核心区高度 m", "核心区长 m", "船长 m"]));
     expect(labels("主炮")).toEqual(expect.arrayContaining(["水平散布 m", "垂直系数", "10 km 水平散布 m"]));
     expect(labels("副炮")).toEqual(expect.arrayContaining(["穿深 mm", "点火 %", "初速 m/s", "水平散布 m", "垂直系数"]));
+  });
+});
+
+describe("sortShips", () => {
+  const ships = [1, 2, 3, 4, 5].map((id) => ({ id }) as Ship);
+  const vals: Record<number, number | undefined> = { 1: 10, 2: undefined, 3: 30, 4: 10, 5: 20 };
+  const row: Row = { label: "x", get: (s) => (vals[s.id] == null ? null : { v: vals[s.id] }) };
+  const ids = (list: Ship[]) => list.map((s) => s.id);
+
+  it("从高到低 / 从低到高；没有数值的排最后，数值相同的保持原来的先后", () => {
+    expect(ids(sortShips(ships, row, "desc"))).toEqual([3, 5, 1, 4, 2]);
+    expect(ids(sortShips(ships, row, "asc"))).toEqual([1, 4, 5, 3, 2]);
+  });
+  it("sv（只用来排序的数值）优先于 v", () => {
+    const r: Row = { label: "y", get: (s) => ({ v: s.id, sv: -s.id }) };
+    expect(ids(sortShips(ships, r, "desc"))).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("rowKey / findRow", () => {
+  it("所有行的键都不重复（同名的行靠分区区分），能按键找回来", () => {
+    const secs = buildSections(6);
+    const keys = secs.flatMap((sec) => sec.rows.map((r) => rowKey(sec, r)));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(expect.arrayContaining(["主炮|射程 km", "副炮|射程 km", "鱼雷|射程 km"]));
+    expect(findRow(secs, "副炮|每分钟伤害")?.sec.title).toBe("副炮");
+    expect(findRow(secs, "没有这行")).toBeUndefined();
   });
 });

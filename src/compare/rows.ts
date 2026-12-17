@@ -4,8 +4,10 @@ import { ellipse, formulaText, ratioParts } from "../lib/dispersion";
 import { num, signed, tierLabel } from "../lib/format";
 
 export interface Cell {
-  /** 用来比较“谁最好”的数值 */
+  /** 用来比较“谁最好”的数值，也用来排序 */
   v?: number;
+  /** 只用来排序的数值（副炮几组数值不同时不标最好，但还要能排序） */
+  sv?: number;
   text?: string;
   /** 小字：同部位更厚的板、射程等 */
   sub?: string;
@@ -29,9 +31,15 @@ export interface Section {
 /** 去掉折行符的行名（查找、测试用） */
 export const plainLabel = (r: Row) => r.label.replace("\n", "");
 
+/** 行的唯一键：不同分区有同名的行（主炮、副炮、鱼雷都有“射程 km”） */
+export const rowKey = (sec: Section, r: Row) => `${sec.title}|${plainLabel(r)}`;
+
+/** 排序用的数值；没有数值的行（类型、散布公式、消耗品等）不能排序 */
+export const sortValue = (c: Cell | null | undefined) => c?.sv ?? c?.v;
+
 const n = (v: number | undefined, digits = 2): Cell | null => (v == null ? null : { v, text: num(v, digits) });
 
-/** 散布公式按浩舰的写法；表格格子很窄（4 艘船要放得下一屏），水平公式分两行、垂直系数分三行 */
+/** 散布公式按浩舰的写法；表格格子很窄（一屏要放得下 3–4 艘船），水平公式分两行、垂直系数分三行 */
 const formulaCell = (d: Dispersion) => formulaText(d).replace("+", "\n+");
 const ratioCell = (d: Dispersion) => ratioParts(d).join("\n");
 
@@ -56,12 +64,13 @@ function hlCell(s: Ship, k: HitLocation): Cell | null {
   return v == null ? null : { v, text: hlText(v) };
 }
 
-/** 副炮按组列数值（一组一行）；各组数值都一样时才参与比较 */
+/** 副炮按组列数值（一组一行）；各组数值都一样时才参与比较，排序按数值最大的那组 */
 function perGroup(s: Ship, f: (g: SecondaryGroup) => number | undefined, digits = 1): Cell | null {
   const vals = s.sec?.groups.map(f);
-  if (!vals?.some((v) => v != null)) return null;
+  const defined = vals?.filter((v): v is number => v != null) ?? [];
+  if (!vals || !defined.length) return null;
   const same = new Set(vals).size === 1 && vals[0] != null;
-  return { v: same ? vals[0] : undefined, text: vals.map((v) => num(v, digits)).join("\n") };
+  return { v: same ? vals[0] : undefined, sv: Math.max(...defined), text: vals.map((v) => num(v, digits)).join("\n") };
 }
 
 /** 副炮散布：各组相同时只写一行 */
@@ -110,7 +119,7 @@ export function buildSections(maxSlots: number): Section[] {
     {
       title: "基本",
       rows: [
-        { label: "等级", get: (s) => ({ text: tierLabel(s.tier) }) },
+        { label: "等级", get: (s) => ({ v: s.tier, text: tierLabel(s.tier) }) },
         { label: "类型", get: (s) => ({ text: s.typeZh }) },
         { label: "国家", get: (s) => ({ text: s.nationZh }) },
         { label: "类别", get: (s) => ({ text: s.groupZh }) },
@@ -168,7 +177,7 @@ export function buildSections(maxSlots: number): Section[] {
       title: "主炮",
       rows: [
         { label: "口径 mm", get: (s) => n(s.main?.cal, 0), better: "hi" },
-        { label: "布局", get: (s) => (s.main ? { text: s.main.layout } : null) },
+        { label: "布局", get: (s) => (s.main ? { v: s.main.barrels, text: s.main.layout } : null) },
         { label: "装填 s", get: (s) => n(s.main?.reload), better: "lo" },
         { label: "射程 km", get: (s) => n(s.main?.range), better: "hi" },
         { label: "180° 转向 s", get: (s) => n(s.main?.rot180, 1), better: "lo" },
@@ -210,7 +219,7 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "射程 km", get: (s) => n(s.sec?.range), better: "hi" },
         {
           label: "组成",
-          get: (s) => (s.sec ? { text: s.sec.groups.map((g) => `${g.cal}×${g.barrels}`).join("\n") } : null),
+          get: (s) => (s.sec ? { v: s.sec.groups.reduce((a, g) => a + g.barrels, 0), text: s.sec.groups.map((g) => `${g.cal}×${g.barrels}`).join("\n") } : null),
         },
         { label: "装填 s", get: (s) => perGroup(s, (g) => g.reload, 2), better: "lo" },
         { label: "伤害", get: (s) => perGroup(s, (g) => g.shell?.dmg, 0), better: "hi" },
@@ -237,7 +246,7 @@ export function buildSections(maxSlots: number): Section[] {
       title: "鱼雷",
       rows: [
         { label: "型号", get: (s) => (s.torp ? { text: s.torp.name ?? "—", sub: s.torp.alt?.length ? `另有 ${s.torp.alt.length} 种可换` : undefined } : null) },
-        { label: "发射管", get: (s) => (s.torp ? { text: `${s.torp.launchers}×${s.torp.tubes}` } : null) },
+        { label: "发射管", get: (s) => (s.torp ? { v: s.torp.launchers * s.torp.tubes, text: `${s.torp.launchers}×${s.torp.tubes}` } : null) },
         { label: "装填 s", get: (s) => n(s.torp?.reload, 1), better: "lo" },
         { label: "伤害", get: (s) => n(s.torp?.dmg, 0), better: "hi" },
         { label: "航速 节", get: (s) => n(s.torp?.speed, 1), better: "hi" },
@@ -283,4 +292,23 @@ export function bestIndexes(cells: (Cell | null | undefined)[], better?: "hi" | 
   const best = better === "hi" ? Math.max(...vals) : Math.min(...vals);
   cells.forEach((c, i) => c?.v === best && out.add(i));
   return out;
+}
+
+export type SortDir = "desc" | "asc";
+
+/** 按键找行（排序状态存的是键） */
+export function findRow(sections: Section[], key: string): { sec: Section; row: Row } | undefined {
+  for (const sec of sections) for (const row of sec.rows) if (rowKey(sec, row) === key) return { sec, row };
+  return undefined;
+}
+
+/** 按某一行给船排序：desc 从高到低、asc 从低到高；没有这项数值的船排最后，数值相同的保持原来的先后 */
+export function sortShips(ships: Ship[], row: Row, dir: SortDir): Ship[] {
+  return ships
+    .map((s, i) => ({ s, i, v: sortValue(row.get(s)) }))
+    .sort((a, b) => {
+      if (a.v == null || b.v == null) return (a.v == null ? 1 : 0) - (b.v == null ? 1 : 0) || a.i - b.i;
+      return (dir === "desc" ? b.v - a.v : a.v - b.v) || a.i - b.i;
+    })
+    .map((x) => x.s);
 }
