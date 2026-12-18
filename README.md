@@ -10,6 +10,8 @@
 
 ## 开发
 
+接手开发的 AI 请先读 `AGENTS.md`（主人的决定、已有的结论、约定和踩过的坑）。
+
 ```bash
 npm install
 npm run dev          # 本地预览
