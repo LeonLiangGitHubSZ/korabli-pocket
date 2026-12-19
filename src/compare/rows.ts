@@ -2,6 +2,7 @@
 import type { ArmorKey, Consumable, Dispersion, HitLocation, SecondaryGroup, Shell, Ship } from "../data/types";
 import { ellipse, formulaText, ratioParts } from "../lib/dispersion";
 import { num, signed, tierLabel } from "../lib/format";
+import type { Tone } from "../lib/tone";
 
 export interface Cell {
   /** 用来比较“谁最好”的数值，也用来排序 */
@@ -24,6 +25,8 @@ export interface Row {
 
 export interface Section {
   title: string;
+  /** 分区配色（见 lib/tone.ts） */
+  tone: Tone;
   rows: Row[];
 }
 
@@ -130,6 +133,7 @@ export function buildSections(maxSlots: number): Section[] {
   return [
     {
       title: "基本",
+      tone: "base",
       rows: [
         { label: "等级", get: (s) => ({ v: s.tier, text: tierLabel(s.tier) }) },
         { label: "类型", get: (s) => ({ text: s.typeZh }) },
@@ -139,6 +143,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "船体",
+      tone: "hull",
       rows: [
         { label: "血量", get: (s) => n(s.hull.hp, 0), better: "hi" },
         { label: "上层建筑\n血量", get: (s) => hlCell(s, "ss") },
@@ -160,6 +165,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "装甲 mm",
+      tone: "armor",
       rows: [
         { label: "艏艉甲板", get: (s) => armorCell(s, "deckEnds"), better: "hi" },
         { label: "中段甲板", get: (s) => armorCell(s, "deckMid"), better: "hi" },
@@ -186,6 +192,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "主炮",
+      tone: "main",
       rows: [
         { label: "口径 mm", get: (s) => n(s.main?.cal, 0), better: "hi" },
         { label: "布局", get: (s) => (s.main ? { v: s.main.barrels, text: s.main.layout } : null) },
@@ -229,6 +236,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "副炮",
+      tone: "sec",
       rows: [
         { label: "射程 km", get: (s) => n(s.sec?.range), better: "hi" },
         {
@@ -260,6 +268,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "鱼雷",
+      tone: "torp",
       rows: [
         { label: "型号", get: (s) => (s.torp ? { text: s.torp.name ?? "—", sub: s.torp.alt?.length ? `另有 ${s.torp.alt.length} 种可换` : undefined } : null) },
         {
@@ -289,6 +298,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "防空（秒伤 @ 射程）",
+      tone: "aa",
       rows: (["far", "medium", "near"] as const).map((k): Row => ({
         label: { far: "远程", medium: "中程", near: "近程" }[k],
         better: "hi",
@@ -299,6 +309,7 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "消耗品",
+      tone: "cons",
       rows: Array.from({ length: maxSlots }, (_, i): Row => ({
         label: `${i + 1} 号槽`,
         get: (s: Ship) => (s.cons[i] ? { cons: s.cons[i] } : null),

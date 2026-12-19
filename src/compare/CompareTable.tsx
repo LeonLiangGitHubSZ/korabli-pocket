@@ -1,9 +1,11 @@
 // 对比表：船名表头单独一张表、吸顶（贴在顶部栏下面）；底部的“移除”栏也单独一张表、吸底（贴在标签栏上面）；
 // 两张都跟着中间的表格横向滚动。点左边的属性名排序，点船名看详情，点底部栏的 × 把这艘船移出对比。
 // 用 memo 包起来：打开详情、收藏组、展开已选标签时不重画整张表（几十艘船时一张表上万个节点）
-import { Fragment, memo, useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { TestBadge } from "../components/ShipName";
 import type { Ship } from "../data/types";
+import { tierLabel } from "../lib/format";
+import { TONE_TAG } from "../lib/tone";
 import { ConsSlot } from "./Consumables";
 import { bestIndexes, rowKey, sortValue, type Row, type Section, type SortDir } from "./rows";
 
@@ -71,7 +73,7 @@ export const CompareTable = memo(function CompareTable({ ships, sections, active
                 {ships.map((s) => (
                   <th key={s.id}>
                     <button className="th-btn" onClick={() => onDetail(s)}>
-                      <span className="nm">{s.zh} ›</span>
+                      <span className="nm"><span className="tier">{tierLabel(s.tier)}</span> {s.zh} ›</span>
                       {s.test && <span className="ru"><TestBadge ship={s} /></span>}
                       <span className="ru">{s.ru}</span>
                     </button>
@@ -85,44 +87,43 @@ export const CompareTable = memo(function CompareTable({ ships, sections, active
       <div className="cmp-wrap" ref={wrapRef} onScroll={syncCols}>
         <table className="cmp" style={tableStyle}>
           {cols}
-          <tbody>
-            {sections.map((sec) => {
-              const rows = sec.rows
-                .map((row) => ({ row, cells: ships.map((s) => row.get(s)) }))
-                .filter(({ cells }) => cells.some((c) => c != null));
-              if (!rows.length) return null;
-              return (
-                <Fragment key={sec.title}>
-                  <tr className="sec">
-                    <td colSpan={ships.length + 1}><span>{sec.title}</span></td>
-                  </tr>
-                  {rows.map(({ row, cells }) => {
-                    const key = rowKey(sec, row);
-                    const on = active?.key === key;
-                    const best = bestIndexes(cells, row.better);
-                    return (
-                      <tr key={row.label} className={on ? "sorted" : undefined}>
-                        <td className="k">
-                          {cells.some((c) => sortValue(c) != null) ? (
-                            <button className="k-btn" onClick={() => onSort(key)}>
-                              <span className="lbl">{row.label}</span>
-                              {on && <span className="dir">{DIR_TEXT[active.dir]}</span>}
-                            </button>
-                          ) : row.label}
+          {/* 每个分区一个 tbody：分区颜色（.t-xxx）挂在 tbody 上，标签列左边的色条一直连到分区末尾 */}
+          {sections.map((sec) => {
+            const rows = sec.rows
+              .map((row) => ({ row, cells: ships.map((s) => row.get(s)) }))
+              .filter(({ cells }) => cells.some((c) => c != null));
+            if (!rows.length) return null;
+            return (
+              <tbody key={sec.title} className={`t-${sec.tone}`}>
+                <tr className="sec">
+                  <td colSpan={ships.length + 1}><span className="sec-in">{sec.title}<i className="tag">{TONE_TAG[sec.tone]}</i></span></td>
+                </tr>
+                {rows.map(({ row, cells }) => {
+                  const key = rowKey(sec, row);
+                  const on = active?.key === key;
+                  const best = bestIndexes(cells, row.better);
+                  return (
+                    <tr key={row.label} className={on ? "sorted" : undefined}>
+                      <td className="k">
+                        {cells.some((c) => sortValue(c) != null) ? (
+                          <button className="k-btn" onClick={() => onSort(key)}>
+                            <span className="lbl">{row.label}</span>
+                            {on && <span className="dir">{DIR_TEXT[active.dir]}</span>}
+                          </button>
+                        ) : row.label}
+                      </td>
+                      {/* 格子里直接放文字（td 是 pre-line），少一层元素：几十艘船时能省几千个节点 */}
+                      {cells.map((c, i) => (
+                        <td key={i} className={c?.cons ? "cons-cell" : best.has(i) ? "best" : undefined}>
+                          {c == null ? "—" : c.cons ? <ConsSlot items={c.cons} /> : <>{c.text}{c.sub && <span className="sm">{c.sub}</span>}</>}
                         </td>
-                        {/* 格子里直接放文字（td 是 pre-line），少一层元素：几十艘船时能省几千个节点 */}
-                        {cells.map((c, i) => (
-                          <td key={i} className={c?.cons ? "cons-cell" : best.has(i) ? "best" : undefined}>
-                            {c == null ? "—" : c.cons ? <ConsSlot items={c.cons} /> : <>{c.text}{c.sub && <span className="sm">{c.sub}</span>}</>}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </Fragment>
-              );
-            })}
-          </tbody>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            );
+          })}
         </table>
       </div>
       {/* 移除按钮单独放在底部栏，不和船名（点开详情）挤在一起，不容易误点，所以不做撤销 */}

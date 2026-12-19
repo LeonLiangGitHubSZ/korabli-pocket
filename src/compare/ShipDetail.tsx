@@ -7,6 +7,7 @@ import type { ArmorKey, Dispersion, HitLocation, MainBattery, Plate, Rage, Shell
 import { apPen, distanceColumns, hasBallistics } from "../lib/ballistics";
 import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
 import { int, num, signed } from "../lib/format";
+import { TONE_TAG, type Tone } from "../lib/tone";
 import { ConsSlot } from "./Consumables";
 import { angText, FA_NOTE, groupDpm, hlText, IA_KMS, IA_NOTE, overmatchCaliber, SEC_FA_NOTE, secDpm, TORP_NOTE } from "./rows";
 
@@ -70,6 +71,11 @@ function DamageTable({ m }: { m: MainBattery }) {
       <p className="muted">单轮 = {m.barrels} 门炮齐射一轮；每分钟 = 单轮 × 60 ÷ 装填 {num(m.reload)} s，不含点火、进水。</p>
     </>
   );
+}
+
+/** 卡片标题：分区配色 + 英文小字 */
+function Title({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <h2>{children}<i className="tag">{TONE_TAG[tone]}</i></h2>;
 }
 
 /** 装甲类别：这一类所有板的厚度，从薄到厚 */
@@ -177,8 +183,8 @@ function Plates({ id }: { id: number }) {
 
 function RageCard({ r }: { r: Rage }) {
   return (
-    <section className="card">
-      <h2>作战指令（F）</h2>
+    <section className="card toned t-rage">
+      <Title tone="rage">作战指令（F）</Title>
       <Grid items={[
         ["名称", r.name],
         ["启用方式", r.auto ? "进度满了自动启用" : "进度满了按 F 启用"],
@@ -209,11 +215,13 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
   const h = s.hull;
   return (
     <Sheet title={<ShipName ship={s} ru />} onClose={onClose}>
-      <p className="muted sub-title">{s.typeZh} · {s.nationZh} · {s.groupZh} · 满级配件</p>
+      <div className="meta-tags">
+        {[s.typeZh, s.nationZh, s.groupZh, "满级配件"].map((x) => <span key={x}>{x}</span>)}
+      </div>
       {s.test && <p className="muted test-note">这艘船还在测试中，数值会随测试调整，正式上线时可能不一样。</p>}
 
-      <section className="card">
-        <h2>船体</h2>
+      <section className="card toned t-hull">
+        <Title tone="hull">船体</Title>
         <Grid items={[
           ["血量", h.hp],
           ["航速", `${num(h.speed, 1)} 节`],
@@ -237,8 +245,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
         )}
       </section>
 
-      <section className="card">
-        <h2>装甲（mm）</h2>
+      <section className="card toned t-armor">
+        <Title tone="armor">装甲（mm）</Title>
         <Grid items={ARMOR_LABELS.map(([k, l]) => [l, a[k]?.length ? armorText(a[k]!) : null])} />
         <Grid items={[
           ["主装甲带最厚处", a.beltMax],
@@ -262,8 +270,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
       </section>
 
       {s.main && (
-        <section className="card">
-          <h2>主炮</h2>
+        <section className="card toned t-main">
+          <Title tone="main">主炮</Title>
           <Grid items={[
             ["配置", `${s.main.cal} mm · ${s.main.layout}`],
             ["装填", `${num(s.main.reload)} s`],
@@ -289,8 +297,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
       )}
 
       {s.sec && (
-        <section className="card">
-          <h2>副炮（射程 {num(s.sec.range)} km）</h2>
+        <section className="card toned t-sec">
+          <Title tone="sec">副炮（射程 {num(s.sec.range)} km）</Title>
           <Grid items={[
             ["每分钟伤害", secDpm(s) ? `${Math.round(secDpm(s)!)}（所有副炮合计，实际一侧通常只有一部分能开火）` : null],
             ["前后齐射角", s.sec.fa ? `前 ${s.sec.fa[0]}° · 后 ${s.sec.fa[1]}°` : null],
@@ -323,8 +331,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
       )}
 
       {s.torp && (
-        <section className="card">
-          <h2>鱼雷{s.torp.alt?.length ? `（可换 ${s.torp.alt.length + 1} 种）` : ""}</h2>
+        <section className="card toned t-torp">
+          <Title tone="torp">鱼雷{s.torp.alt?.length ? `（可换 ${s.torp.alt.length + 1} 种）` : ""}</Title>
           {[s.torp, ...(s.torp.alt ?? [])].map((x, i) => (
             <Grid key={i} items={[
               ["型号", i === 0 && s.torp?.alt?.length ? <>{x.name} <span className="muted">（满级默认）</span></> : x.name],
@@ -345,8 +353,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
       )}
 
       {s.aa && (
-        <section className="card">
-          <h2>防空</h2>
+        <section className="card toned t-aa">
+          <Title tone="aa">防空</Title>
           <Grid items={[
             ...(["far", "medium", "near"] as const).map((k): [string, ReactNode] => {
               const x = s.aa?.[k];
@@ -359,8 +367,8 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
 
       {s.rage && <RageCard r={s.rage} />}
 
-      <section className="card">
-        <h2>消耗品</h2>
+      <section className="card toned t-cons">
+        <Title tone="cons">消耗品</Title>
         {s.cons.map((slot, i) => (
           <div className="slot" key={i}><span className="l">{i + 1} 号槽</span><div><ConsSlot items={slot} /></div></div>
         ))}
