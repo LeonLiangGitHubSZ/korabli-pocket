@@ -40,9 +40,10 @@ main { padding: 12px; max-width: 760px; margin: 0 auto; }
 
 nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; background: rgba(11, 18, 28, .88); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); border-top: 1px solid rgba(62, 166, 255, .2); padding-bottom: env(safe-area-inset-bottom); }
 nav.tabs button { position: relative; flex: 1; background: none; border: 0; color: var(--sub); padding: 9px 0 8px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-nav.tabs button .i { font-size: 19px; line-height: 1; filter: grayscale(1) opacity(.55); transition: filter .2s, transform .2s; }
+/* 图标是线条画（components/Icons.tsx），颜色跟着文字走 */
+nav.tabs button .i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s, filter .2s; }
 nav.tabs button.on { color: var(--pri-hi); font-weight: 600; }
-nav.tabs button.on .i { filter: drop-shadow(0 0 6px rgba(62, 166, 255, .9)); transform: translateY(-1px) scale(1.08); }
+nav.tabs button.on .i { filter: drop-shadow(0 0 5px rgba(62, 166, 255, .9)); transform: translateY(-1px) scale(1.08); }
 nav.tabs button.on::before { content: ""; position: absolute; top: -1px; left: 50%; width: 36px; margin-left: -18px; height: 3px; border-radius: 0 0 3px 3px; background: var(--pri-hi); box-shadow: 0 0 12px 1px rgba(62, 166, 255, .9); }
 
 /* 卡片：顶上一层微光；分区卡片（.toned）顶边一条分区色、标题用分区色 */
@@ -229,3 +230,104 @@ details.plates { margin-top: 12px; border-top: 1px dashed rgba(var(--tone-rgb), 
 details.plates summary { cursor: pointer; color: var(--tone); font-size: 13px; }
 .plate-cat { font-size: 12px; color: var(--sub); margin: 12px 0 4px; font-weight: 600; }
 .plates .kv-row { grid-template-columns: 11em 1fr; }
+
+/* ── 海军氛围（components/Scene.tsx）：页面顶部的海景横幅、雷达 ──
+   横幅固定 96 px 高，海平线在 58 px 处；动画只改 transform / opacity；滚出屏幕时加 .paused 暂停 */
+.radar { position: relative; display: block; border-radius: 50%; overflow: hidden; background: radial-gradient(circle closest-side, transparent 31%, rgba(94, 255, 214, .3) 32%, transparent 33.5%, transparent 64%, rgba(94, 255, 214, .3) 65%, transparent 66.5%), linear-gradient(90deg, transparent 49.3%, rgba(94, 255, 214, .3) 49.3%, rgba(94, 255, 214, .3) 50.7%, transparent 50.7%), linear-gradient(0deg, transparent 49.3%, rgba(94, 255, 214, .3) 49.3%, rgba(94, 255, 214, .3) 50.7%, transparent 50.7%), radial-gradient(circle closest-side, #0b3b39 0%, #052027 70%, #03161c 100%); box-shadow: 0 0 0 1px rgba(94, 255, 214, .55), 0 0 16px rgba(94, 255, 214, .28), inset 0 0 12px rgba(94, 255, 214, .22); }
+.radar .sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(94, 255, 214, 0) 0deg 240deg, rgba(94, 255, 214, .1) 290deg, rgba(94, 255, 214, .55) 357deg, rgba(190, 255, 236, .95) 360deg); animation: kp-spin 3.6s linear infinite; }
+.radar .blip { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #a6ffe6; box-shadow: 0 0 6px 1px rgba(94, 255, 214, .9); opacity: .08; animation: kp-blip 3.6s linear infinite; }
+@keyframes kp-spin { to { transform: rotate(360deg); } }
+@keyframes kp-blip { 0% { opacity: 1; transform: scale(1.6); } 10% { opacity: 1; transform: scale(1); } 85%, 100% { opacity: .08; transform: scale(1); } }
+/* 顶栏的小雷达：打开后扫 4 圈就停，免得一直占着显卡 */
+.radar.logo { flex: none; width: 22px; height: 22px; box-shadow: 0 0 0 1px rgba(94, 255, 214, .6), 0 0 10px rgba(94, 255, 214, .35); }
+.radar.logo .sweep { animation-duration: 4s; animation-iteration-count: 4; }
+.loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 12px; color: var(--sub); font-size: 13px; }
+.loading .radar, .empty .radar { width: 64px; height: 64px; }
+.empty .radar { margin: 0 auto 14px; }
+
+.scene { position: relative; height: 96px; margin-bottom: 12px; border-radius: 14px; overflow: hidden; isolation: isolate; background: #0b1424; border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 10px 24px -16px rgba(0, 0, 0, .9); }
+.scene-art { position: absolute; inset: 0; }
+.scene-art > * { position: absolute; display: block; }
+.scene .sky { left: 0; right: 0; top: 0; height: 58px; }
+.scene .sea { left: 0; right: 0; top: 58px; bottom: 0; }
+.scene-text { position: absolute; z-index: 2; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; text-shadow: 0 1px 10px rgba(0, 0, 0, .6); }
+.scene-text b { font-size: 19px; line-height: 1.2; font-weight: 800; letter-spacing: 1.5px; color: #fff; }
+.scene-text i { margin-top: 1px; font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 2.6px; color: rgba(255, 255, 255, .72); }
+.scene-text span { margin-top: 6px; font-size: 11px; color: rgba(236, 242, 255, .9); }
+.scene.paused *, .scene.paused *::before, .scene.paused *::after { animation-play-state: paused !important; }
+
+/* 海浪：SVG 平铺的长条，平移一个周期循环 */
+.scene .wave { left: 0; background-repeat: repeat-x; animation-timing-function: linear; animation-iteration-count: infinite; }
+.scene .wave.p120 { width: calc(100% + 120px); animation-name: kp-wave120; }
+.scene .wave.p160 { width: calc(100% + 160px); animation-name: kp-wave160; }
+.scene .wave.p200 { width: calc(100% + 200px); animation-name: kp-wave200; }
+.scene .wave.rev { animation-direction: reverse; }
+@keyframes kp-wave120 { to { transform: translateX(-120px); } }
+@keyframes kp-wave160 { to { transform: translateX(-160px); } }
+@keyframes kp-wave200 { to { transform: translateX(-200px); } }
+
+/* 远处的战舰（慢慢往右开）、水面倒影 */
+.scene .warship { left: 40%; top: 49px; width: 60px; height: 12px; color: #2a1c3e; animation: kp-sail 80s linear infinite alternate; }
+.scene .warship path { fill: currentColor; }
+.scene .warship .guns { fill: none; stroke: currentColor; stroke-width: .9; }
+.scene .warship .light { display: none; }
+@keyframes kp-sail { to { transform: translateX(44px); } }
+.scene .glint { left: 62%; top: 58px; width: 80px; height: 36px; margin-left: -40px; animation: kp-glint 3.2s ease-in-out infinite alternate; }
+.scene .glint path { fill: none; stroke: #ffd29a; stroke-linecap: round; }
+@keyframes kp-glint { from { opacity: .55; transform: scaleX(.88); } to { opacity: 1; transform: scaleX(1.08); } }
+
+/* 对比页：海面落日 + 椰树 */
+.scene-sunset .sky { background: linear-gradient(180deg, #1d2457 0%, #3d2f6e 30%, #8a3f6f 60%, #e2675a 84%, #ffb36b 100%); }
+.scene-sunset .sea { background: linear-gradient(180deg, #7a4470 0%, #43306a 22%, #1f2453 60%, #121a3a 100%); }
+.scene .sun { left: 62%; top: 38px; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: radial-gradient(circle, #fff6d0 0%, #ffd27a 50%, #ff9a5a 100%); box-shadow: 0 0 24px 8px rgba(255, 170, 100, .55), 0 0 60px 26px rgba(255, 120, 90, .3); }
+.scene .cloud { height: 3px; border-radius: 3px; background: linear-gradient(90deg, rgba(255, 176, 150, 0), rgba(255, 176, 150, .6), rgba(255, 176, 150, 0)); animation: kp-drift 26s ease-in-out infinite alternate; }
+.scene .cloud.c1 { left: 38%; top: 20px; width: 110px; }
+.scene .cloud.c2 { left: 64%; top: 29px; width: 80px; height: 2px; animation-duration: 34s; }
+.scene .cloud.c3 { left: 30%; top: 38px; width: 70px; height: 2px; opacity: .7; animation-duration: 40s; }
+@keyframes kp-drift { to { transform: translateX(20px); } }
+.scene .gull { width: 10px; height: 4px; color: #2a1d3d; animation: kp-gull 4.5s ease-in-out infinite alternate; }
+.scene .gull path { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linecap: round; }
+.scene .gull.g1 { left: 50%; top: 15px; }
+.scene .gull.g2 { left: 55%; top: 22px; width: 7px; height: 3px; animation-delay: -1.8s; }
+@keyframes kp-gull { to { transform: translate(7px, -3px); } }
+.scene .island { right: -10px; bottom: 0; width: 170px; height: 24px; }
+.scene .island path, .scene .palm path, .scene .palm circle { fill: #090b19; }
+.scene .palm .fronds { fill: none; stroke: #090b19; stroke-width: 1.25; stroke-linecap: round; }
+/* 椰树随风轻轻摇（绕树根转），两棵节奏错开 */
+.scene .palm { animation: kp-sway 6s ease-in-out infinite alternate; }
+.scene .palm.pa { right: 50px; bottom: 6px; width: 72px; height: 84px; transform-origin: 64% 100%; }
+.scene .palm.pb { right: -4px; bottom: 3px; width: 72px; height: 100px; transform-origin: 53% 100%; animation-duration: 7.5s; animation-delay: -2.5s; }
+@keyframes kp-sway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.5deg); } }
+
+/* 战绩页：夜海 + 雷达扫描 */
+.scene-radar .sky { background: linear-gradient(180deg, #040a18 0%, #0a1834 60%, #17325c 100%); }
+.scene-radar .sea { background: linear-gradient(180deg, #11284a 0%, #0a1830 50%, #060f20 100%); }
+.scene-radar .warship { left: 36%; color: #050c1a; }
+.scene-radar .warship .light { display: block; fill: #ff7b7b; animation: kp-blink 1.8s ease-in-out infinite; }
+@keyframes kp-blink { 0%, 60%, 100% { opacity: 1; } 30% { opacity: .15; } }
+.scene .radar { position: absolute; right: 16px; top: 9px; width: 76px; height: 76px; }
+.scene .stars { left: 0; top: 0; width: 1px; height: 1px; border-radius: 50%; color: #d6e6ff; box-shadow: 150px 9px, 186px 30px, 222px 14px, 262px 40px, 120px 44px, 304px 22px, 332px 47px, 98px 26px, 420px 12px, 470px 36px, 520px 18px, 566px 42px, 612px 10px, 660px 30px, 704px 16px; animation: kp-twinkle 2.6s ease-in-out infinite alternate; }
+.scene .stars.s2 { color: #9fbbe6; box-shadow: 168px 22px, 204px 48px, 244px 8px, 286px 28px, 136px 16px, 318px 6px, 110px 52px, 444px 28px, 494px 8px, 544px 46px, 590px 24px, 636px 50px, 684px 6px; animation-duration: 3.4s; animation-delay: -1.2s; }
+@keyframes kp-twinkle { from { opacity: .3; } to { opacity: 1; } }
+
+/* 关于页：月夜灯塔（光束左右扫） */
+.scene-lighthouse .sky { background: linear-gradient(180deg, #0a1431 0%, #182752 50%, #31457a 85%, #4b5e8f 100%); }
+.scene-lighthouse .sea { background: linear-gradient(180deg, #2a3a68 0%, #15224a 35%, #0c1631 100%); }
+.scene .moon { left: 54%; top: 12px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset -5px 2px 0 0 #f6e7b8, 0 0 14px -2px rgba(246, 231, 184, .55); }
+.scene-lighthouse .glint { left: calc(54% + 8px); width: 64px; margin-left: -32px; }
+.scene-lighthouse .glint path { stroke: #e9e3c6; }
+.scene .lighthouse { right: 22px; bottom: 6px; width: 51.6px; height: 86px; }
+.scene .lighthouse .rock { fill: #0a1122; }
+.scene .lighthouse .tower { fill: #2c3a63; }
+.scene .lighthouse .band { fill: #6e3048; }
+.scene .lighthouse .deck { fill: #19223f; }
+.scene .lighthouse .lamp { fill: #ffe7a6; }
+/* 灯的位置（灯在图里的 (31, 29.25)，缩放 0.86）：离右边 22 + 51.6 − 26.7 ≈ 46.9 px，离顶 96 − 6 − 86 + 25.2 ≈ 29.2 px */
+.scene .lamp-glow { right: 34.9px; top: 17.2px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 231, 166, .9), rgba(255, 210, 122, 0) 70%); animation: kp-lamp 4s ease-in-out infinite; }
+.scene .beam { right: 46.9px; top: 14.2px; width: 300px; height: 30px; transform-origin: 100% 50%; background: linear-gradient(270deg, rgba(255, 234, 170, .55), rgba(255, 234, 170, 0)); clip-path: polygon(0 0, 100% 44%, 100% 56%, 0 100%); animation: kp-beam 8s linear infinite; }
+@keyframes kp-beam { 0% { transform: scaleX(1); opacity: .9; } 25% { transform: scaleX(.03); opacity: .2; } 50% { transform: scaleX(-1); opacity: .9; } 75% { transform: scaleX(-.03); opacity: .2; } 100% { transform: scaleX(1); opacity: .9; } }
+@keyframes kp-lamp { 0%, 50%, 100% { opacity: 1; } 25%, 75% { opacity: .45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *, .radar * { animation: none !important; }
+}

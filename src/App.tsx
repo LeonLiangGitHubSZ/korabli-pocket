@@ -5,9 +5,11 @@ import { loadShips, useAsync } from "./data/load";
 import { load, save } from "./lib/storage";
 import { applyUpdate, onUpdateAvailable, updateAvailable } from "./pwa";
 import { StatsPage } from "./stats/StatsPage";
+import { TabIcon, type TabName } from "./components/Icons";
+import { Radar } from "./components/Scene";
 
-type Tab = "compare" | "stats" | "about";
-const TABS: [Tab, string, string][] = [["compare", "⚓", "对比"], ["stats", "📊", "战绩"], ["about", "ℹ️", "关于"]];
+type Tab = TabName;
+const TABS: [Tab, string][] = [["compare", "对比"], ["stats", "战绩"], ["about", "关于"]];
 
 /** 把元素的实际高度写进 CSS 变量，尺寸变了（转屏、刘海区）跟着更新 */
 function useHeightVar(ref: RefObject<HTMLElement | null>, name: string) {
@@ -43,6 +45,7 @@ export function App() {
   return (
     <>
       <header className="top" ref={headerRef}>
+        <Radar className="logo" blips={false} />
         <b>Korabli Pocket</b>
         {store && <span className="ver">俄服 {store.data.version.replace("Live ", "")} · {store.data.count} 艘</span>}
       </header>
@@ -54,14 +57,14 @@ export function App() {
       )}
       <main>
         {ships.error && <section className="card">舰船数据读取失败：{ships.error}<br /><button className="ghost sm" onClick={() => location.reload()}>重试</button></section>}
-        {!store && !ships.error && <section className="card muted">正在读取舰船数据…</section>}
+        {!store && !ships.error && <section className="card loading"><Radar /><span>正在读取舰船数据…</span></section>}
         {store && tab === "compare" && <ComparePage store={store} />}
         {store && tab === "stats" && <StatsPage store={store} />}
         {store && tab === "about" && <AboutPage store={store} />}
       </main>
       <nav className="tabs" ref={tabsRef}>
-        {TABS.map(([k, icon, label]) => (
-          <button key={k} className={tab === k ? "on" : ""} onClick={() => go(k)}><span className="i">{icon}</span>{label}</button>
+        {TABS.map(([k, label]) => (
+          <button key={k} className={tab === k ? "on" : ""} onClick={() => go(k)}><TabIcon name={k} />{label}</button>
         ))}
       </nav>
     </>

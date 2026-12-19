@@ -273,7 +273,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
         <section className="card toned t-main">
           <Title tone="main">主炮</Title>
           <Grid items={[
-            ["配置", `${s.main.cal} mm · ${s.main.layout}`],
+            ["配置", `${s.main.cal} mm · ${s.main.layout}（共 ${s.main.barrels} 门）`],
             ["装填", `${num(s.main.reload)} s`],
             ["射程", `${num(s.main.range)} km`],
             ["180° 转向", s.main.rot180 != null ? `${num(s.main.rot180, 1)} s` : null],

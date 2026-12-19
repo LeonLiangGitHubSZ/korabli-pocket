@@ -1,5 +1,6 @@
 // 战绩：账号总览（按模式）、最高纪录、各船战绩（可排序 = 我的船排名）；数据直接来自俄服官网接口
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Scene } from "../components/Scene";
 import { ShipName } from "../components/ShipName";
 import { loadPrExpected, useAsync, type ShipStore } from "../data/load";
 import { EMPTY_FILTER, passFilter, ShipFilters, type ShipFilter } from "../components/ShipFilters";
@@ -13,8 +14,16 @@ const ENV_ID = Number(import.meta.env.VITE_KP_ACCOUNT_ID) || 0;
 
 export function StatsPage({ store }: { store: ShipStore }) {
   const [id, setId] = useState<number>(() => ENV_ID || load<number>("accountId", 0));
-  if (!id) return <AccountSetup onPick={(v) => { save("accountId", v); setId(v); }} />;
-  return <AccountStats key={id} id={id} store={store} onReset={ENV_ID ? undefined : () => { save("accountId", undefined); setId(0); }} />;
+  return (
+    <>
+      <Scene variant="radar" title="我的战绩" tag="SERVICE RECORD" sub="数据来自俄服官网" />
+      {id ? (
+        <AccountStats key={id} id={id} store={store} onReset={ENV_ID ? undefined : () => { save("accountId", undefined); setId(0); }} />
+      ) : (
+        <AccountSetup onPick={(v) => { save("accountId", v); setId(v); }} />
+      )}
+    </>
+  );
 }
 
 function AccountSetup({ onPick }: { onPick: (id: number) => void }) {

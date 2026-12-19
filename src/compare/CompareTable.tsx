@@ -7,13 +7,11 @@ import type { Ship } from "../data/types";
 import { tierLabel } from "../lib/format";
 import { TONE_TAG } from "../lib/tone";
 import { ConsSlot } from "./Consumables";
-import { bestIndexes, rowKey, sortValue, type Row, type Section, type SortDir } from "./rows";
+import { bestIndexes, dirText, rowKey, sortValue, type Row, type Section, type SortDir } from "./rows";
 
 /** 列宽：属性名一列固定，船的列至少这么宽。表头、表格、底部栏是三张表，靠同样的列宽对齐 */
 const K_W = 78;
 const COL_W = 88;
-
-export const DIR_TEXT: Record<SortDir, string> = { desc: "↓ 高到低", asc: "↑ 低到高" };
 
 export interface ActiveSort {
   key: string;
@@ -68,7 +66,7 @@ export const CompareTable = memo(function CompareTable({ ships, sections, active
             <thead>
               <tr>
                 <th className="k corner">
-                  {active ? <><b>{DIR_TEXT[active.dir]}</b>{active.row.label}</> : "点属性名\n排序"}
+                  {active ? <><b>{dirText(active.row, active.dir)}</b>{active.row.label}</> : "点属性名\n排序"}
                 </th>
                 {ships.map((s) => (
                   <th key={s.id}>
@@ -108,7 +106,7 @@ export const CompareTable = memo(function CompareTable({ ships, sections, active
                         {cells.some((c) => sortValue(c) != null) ? (
                           <button className="k-btn" onClick={() => onSort(key)}>
                             <span className="lbl">{row.label}</span>
-                            {on && <span className="dir">{DIR_TEXT[active.dir]}</span>}
+                            {on && <span className="dir">{dirText(row, active.dir)}</span>}
                           </button>
                         ) : row.label}
                       </td>

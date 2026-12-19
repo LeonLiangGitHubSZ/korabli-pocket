@@ -1,7 +1,7 @@
 // 用真实的 public/data 检查：数据结构没坏，对比表的每一行在每艘船上都能算出来（不报错）
 import { describe, expect, it } from "vitest";
 import { matches } from "../compare/Picker";
-import { buildSections, findRow, plainLabel, sortShips } from "../compare/rows";
+import { buildSections, findRow, plainLabel, sortShips, sortValue } from "../compare/rows";
 import type { PlateData, PrExpected, ShipData } from "./types";
 
 const ships = Object.values(import.meta.glob<ShipData>("../../public/data/ships.json", { eager: true, import: "default" }))[0];
@@ -87,6 +87,28 @@ describe("新增数据", () => {
     expect(dmg?.v).toBeUndefined(); // 几组不同：不标最好
     expect(dmg?.sv).toBe(2600);
     expect(findRow(secs, "基本|等级")!.row.get(find("PJSB018_Yamato_1944"))?.v).toBe(10);
+  });
+
+  it("主炮数量：大和 9 门、俾斯麦 8 门；布局按炮塔数排（俾斯麦 4 座在前），一样多再比总门数", () => {
+    expect(cell("主炮数量", "PJSB018_Yamato_1944")).toMatchObject({ v: 9, text: "9 门" });
+    expect(cell("主炮数量", "PGSB108_Bismarck")?.v).toBe(8);
+    const secs = buildSections(5);
+    const trio = ["PJSB018_Yamato_1944", "PGSB108_Bismarck", "PASB018_Iowa_1944"].map(find);
+    const order = (key: string, dir: "desc" | "asc") => sortShips(trio, findRow(secs, key)!.row, dir).map((s) => s.zh);
+    expect(order("主炮|布局", "desc")).toEqual(["俾斯麦", "大和", "依阿华"]); // 4×2；3×3 和 3×3 一样，保持原来的先后
+    expect(order("主炮|主炮数量", "desc")).toEqual(["大和", "依阿华", "俾斯麦"]); // 9 / 9 / 8
+  });
+
+  it("文字行也能排：类型按 战列 → 巡洋 → 驱逐，国家按拼音；每一行都至少有一艘船能排序", () => {
+    const secs = buildSections(Math.max(...ships.ships.map((s) => s.cons.length)));
+    const four = ["PJSD012_Shimakaze_1943", "PASC020_Des_Moines_1948", "PJSB018_Yamato_1944", "PGSB108_Bismarck"].map(find);
+    const order = (key: string, dir: "desc" | "asc") => sortShips(four, findRow(secs, key)!.row, dir).map((s) => s.zh);
+    expect(order("基本|类型", "desc")).toEqual(["大和", "俾斯麦", "得梅因", "岛风"]);
+    expect(order("基本|类型", "asc")).toEqual(["岛风", "得梅因", "大和", "俾斯麦"]);
+    expect(order("基本|国家", "desc")).toEqual(["俾斯麦", "得梅因", "岛风", "大和"]); // 德国 → 美国 → 日本（原来的先后）
+    for (const sec of secs) for (const row of sec.rows) {
+      expect(ships.ships.some((s) => sortValue(row.get(s)) != null), `${sec.title} · ${plainLabel(row)}`).toBe(true);
+    }
   });
 
   it("主炮前后齐射角（浩舰的值）：大和 32 / 30，黎塞留炮塔都在前面 0 / 36；越小越好", () => {

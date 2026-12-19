@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { loadMeta, useAsync, type ShipStore } from "../data/load";
 import { checkForUpdate } from "../pwa";
+import { Scene } from "../components/Scene";
 
 const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "—");
 
@@ -10,6 +11,7 @@ export function AboutPage({ store }: { store: ShipStore }) {
   const [check, setCheck] = useState("");
   return (
     <>
+      <Scene variant="lighthouse" title="关于" tag="ABOUT · KORABLI POCKET" sub="版本、数据更新和数据来源" />
       <section className="card">
         <h2>Korabli Pocket</h2>
         <div className="kv">
