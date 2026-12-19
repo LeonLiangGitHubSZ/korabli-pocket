@@ -189,20 +189,20 @@ class ConsumableTest(unittest.TestCase):
         self.assertEqual(ships.cons_fx("crashCrew", {"isAutoConsumable": True}, {}, {}), ["自动使用"])
 
 
-class FiringAnglesTest(unittest.TestCase):
-    """主炮前后齐射角：浩舰数据的解析、按口径 + 布局挑行、取不到时沿用上一版。"""
+class IwarshipTest(unittest.TestCase):
+    """浩舰补充数据：主炮 / 副炮齐射角、鱼雷射界、落角的解析和挑行；取不到时沿用上一版。"""
 
-    def write_iw(self, rows, path=None):
+    def write_iw(self, sections, path=None):
         if path is None:
             fd, path = tempfile.mkstemp(suffix=".json")
             os.close(fd)
             self.addCleanup(os.remove, path)
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"artillery": json.dumps(rows), "hull": "[]"}, fh)  # 浩舰每一段都是 JSON 字符串
+            json.dump({k: json.dumps(v) for k, v in sections.items()}, fh)  # 浩舰每一段都是 JSON 字符串
         return path
 
-    def test_parse_and_match(self):
-        path = self.write_iw([
+    def test_firing_angles(self):
+        path = self.write_iw({"artillery": [
             {"name": "A_Yamato", "barrelDiameter": 460, "number": "3x3", "horizSector": [32, 30]},
             # 一艘船几种主炮配置：先按口径挑，口径相同再按炮塔布局挑
             {"name": "B_Monaghan", "barrelDiameter": 127, "number": "4x1", "horizSector": [35, 32]},
@@ -213,9 +213,9 @@ class FiringAnglesTest(unittest.TestCase):
             {"name": "D_Bad", "barrelDiameter": 100, "number": "1x1", "horizSector": [200, 30]},
             {"name": "E_Bad", "barrelDiameter": 100, "number": "1x1", "horizSector": "32/30"},
             {"name": "F_Bad", "barrelDiameter": True, "number": "1x1", "horizSector": [1, 2]},
-        ])
-        angles = ships.iwarship_angles(path)
-        self.assertEqual(set(angles), {"A_Yamato", "B_Monaghan", "C_Mogami"})
+        ], "hull": []})
+        art = ships.iwarship_extra(path)["art"]
+        self.assertEqual(set(art), {"A_Yamato", "B_Monaghan", "C_Mogami"})
         items = [
             {"id": 1, "key": "A_Yamato", "main": {"cal": 460, "layout": "3×3"}},
             {"id": 2, "key": "B_Monaghan", "main": {"cal": 127, "layout": "2×1"}},
@@ -224,39 +224,85 @@ class FiringAnglesTest(unittest.TestCase):
             {"id": 5, "key": "A_Yamato"},  # 没有主炮
             {"id": 6, "key": "C_Mogami", "main": {"cal": 180, "layout": "5×2"}},  # 口径对不上：不填
         ]
-        self.assertEqual(ships.match_firing_angles(items, angles), {1: [32, 30], 2: [0, 32], 3: [35, 31]})
+        self.assertEqual(ships.match_firing_angles(items, art), {1: [32, 30], 2: [0, 32], 3: [35, 31]})
         self.assertEqual(ships.layout_key("1×4 + 2×3"), "1x4+2x3")
+
+    def test_sec_torp_impact(self):
+        path = self.write_iw({
+            "atba": [
+                {"name": "A", "horizSector": [50, 32]},
+                {"name": "B", "horizSector": [54, 44]}, {"name": "B", "horizSector": [40, 44]},  # 两行不一样：不填
+                {"name": "C", "horizSector": [54]},  # 格式不对
+            ],
+            "torpedoes": [
+                {"name": "D", "speed": 62.0, "maxDist": 20, "horizSector": [55, 50]},
+                {"name": "D", "speed": 76.0, "maxDist": 8, "horizSector": [55, 50]},
+            ],
+            "penetration": [
+                {"name": "A", "ammoType": "AP", "Pms": 1460.0, "Psp": 780.0,
+                 "impactAngleAt10": 6.3, "impactAngleAt14": 9.7, "impactAngleAt18": 13.9, "impactAngleAt22": 18.6},
+                {"name": "A", "ammoType": "HE", "Pms": 1360.0, "Psp": 804.5,  # 浩舰的初速带半米
+                 "impactAngleAt10": 7.8, "impactAngleAt14": None, "impactAngleAt18": "x", "impactAngleAt22": 120},
+                {"name": "E", "ammoType": "CS", "Pms": 55.0, "Psp": 950.0,
+                 "impactAngleAt10": 12.04, "impactAngleAt14": 20, "impactAngleAt18": 30, "impactAngleAt22": 41},
+            ],
+        })
+        ex = ships.iwarship_extra(path)
+        self.assertEqual(set(ex["sec"]), {"A", "B"})
+        items = [
+            {"id": 1, "key": "A", "sec": {"groups": []}, "main": {"shells": [
+                {"type": "HE", "mass": 1360, "v": 805}, {"type": "AP", "mass": 1460, "v": 780}, {"type": "AP", "mass": 1000, "v": 780}]}},
+            {"id": 2, "key": "B", "sec": {"groups": []}},
+            {"id": 3, "key": "D", "torp": {"speed": 62.0, "range": 20.0}},
+            {"id": 4, "key": "D", "torp": {"speed": 67.0, "range": 12.0}},  # 浩舰没有这种鱼雷
+            {"id": 5, "key": "E", "main": {"shells": [{"type": "SAP", "mass": 55, "v": 950}]}},  # 浩舰写 CS
+        ]
+        self.assertEqual(ships.match_sec_angles(items, ex["sec"]), {1: [50, 32]})
+        self.assertEqual(ships.match_torp_angles(items, ex["torp"]), {3: [55, 50]})
+        self.assertEqual(ships.match_impact_angles(items, ex["shell"]), {
+            (1, 0): [7.8, None, None, None],  # 不是 0–90 的数当没有
+            (1, 1): [6.3, 9.7, 13.9, 18.6],
+            (5, 0): [12.0, 20, 30, 41],
+        })
 
     def test_fallback_to_previous(self):
         import update
         current = [
-            {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3"}},
-            {"id": 2, "key": "B", "main": {"cal": 406, "layout": "3×3"}},  # 换了主炮：不沿用
+            {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3", "shells": [{"type": "AP", "mass": 1460, "v": 780}]},
+             "sec": {"groups": [{"cal": 155, "mounts": 2, "barrels": 6}]}, "torp": {"speed": 62.0, "range": 20.0, "launchers": 3, "tubes": 5}},
+            {"id": 2, "key": "B", "main": {"cal": 406, "layout": "3×3", "shells": [{"type": "AP", "mass": 1225, "v": 762}]},  # 换了主炮、炮弹：不沿用
+             "sec": {"groups": [{"cal": 127, "mounts": 10, "barrels": 20}]}, "torp": {"speed": 66.0, "range": 10.5, "launchers": 2, "tubes": 5}},
             {"id": 3, "key": "C"},
         ]
         old = [
-            {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30]}},
-            {"id": 2, "key": "B", "main": {"cal": 380, "layout": "4×2", "fa": [35, 42]}},
+            {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30], "shells": [{"type": "AP", "mass": 1460, "v": 780, "ia": [6.3, 9.7, 13.9, 18.6]}]},
+             "sec": {"fa": [50, 32], "groups": [{"cal": 155, "mounts": 2, "barrels": 6}]}, "torp": {"speed": 62.0, "range": 20.0, "launchers": 3, "tubes": 5, "fa": [55, 50]}},
+            {"id": 2, "key": "B", "main": {"cal": 380, "layout": "4×2", "fa": [35, 42], "shells": [{"type": "AP", "mass": 1220, "v": 830, "ia": [1, 2, 3, 4]}]},
+             "sec": {"fa": [54, 44], "groups": [{"cal": 150, "mounts": 6, "barrels": 12}]}, "torp": {"speed": 66.0, "range": 10.5, "launchers": 2, "tubes": 4, "fa": [30, 30]}},
         ]
         with tempfile.TemporaryDirectory() as work:
-            self.assertIsNone(update.add_firing_angles(current, old, work, None))  # 浩舰查不到版本：全部沿用上一版
-        self.assertEqual(current[0]["main"]["fa"], [32, 30])
-        self.assertNotIn("fa", current[1]["main"])
+            self.assertIsNone(update.add_iwarship(current, old, work, None))  # 浩舰查不到版本：全部沿用上一版
+        a, b = current[0], current[1]
+        self.assertEqual((a["main"]["fa"], a["sec"]["fa"], a["torp"]["fa"], a["main"]["shells"][0]["ia"]),
+                         ([32, 30], [50, 32], [55, 50], [6.3, 9.7, 13.9, 18.6]))
+        self.assertFalse({"fa"} & (set(b["main"]) | set(b["sec"]) | set(b["torp"])))
+        self.assertNotIn("ia", b["main"]["shells"][0])
         self.assertNotIn("main", current[2])
 
     def test_too_few_matches_keeps_previous(self):
         # 浩舰改了格式、几乎对不上时不用它的数据（防止一次性清空），沿用上一版
         import update
         current = [{"id": i, "key": "K%d" % i, "main": {"cal": 100, "layout": "1×1"}} for i in range(10)]
-        current[0] = {"id": 0, "key": "A", "main": {"cal": 460, "layout": "3×3"}}
-        old = [{"id": 0, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30]}}]
+        current[0] = {"id": 0, "key": "A", "main": {"cal": 460, "layout": "3×3"}, "sec": {"groups": []}}
+        old = [{"id": 0, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30]}, "sec": {"groups": [], "fa": [50, 32]}}]
         with tempfile.TemporaryDirectory() as work:
             os.makedirs(os.path.join(work, "iwarship"))
-            # 本地已有这个版本的文件就不联网；10 艘里只对上 1 艘
-            self.write_iw([{"name": "A", "barrelDiameter": 460, "number": "3x3", "horizSector": [1, 1]}],
+            # 本地已有这个版本的文件就不联网；10 艘里只对上 1 艘：副炮的新值也不用
+            self.write_iw({"artillery": [{"name": "A", "barrelDiameter": 460, "number": "3x3", "horizSector": [1, 1]}],
+                           "atba": [{"name": "A", "horizSector": [2, 2]}]},
                           os.path.join(work, "iwarship", "iwarship_999999.json"))
-            self.assertIsNone(update.add_firing_angles(current, old, work, 999999))
-        self.assertEqual(current[0]["main"]["fa"], [32, 30])
+            self.assertIsNone(update.add_iwarship(current, old, work, 999999))
+        self.assertEqual((current[0]["main"]["fa"], current[0]["sec"]["fa"]), ([32, 30], [50, 32]))
 
 
 @unittest.skipUnless(os.path.exists(SHIPS_JSON), "没有 public/data/ships.json")
@@ -320,6 +366,35 @@ class DataTest(unittest.TestCase):
         for s in with_fa:
             fa = s["main"]["fa"]
             self.assertTrue(len(fa) == 2 and all(isinstance(x, int) and 0 <= x <= 180 for x in fa), s["key"])
+
+    def test_iwarship_extra(self):
+        # 副炮前后齐射角、鱼雷前后最小射界、落角（浩舰的值）
+        self.assertEqual(self.by["PJSB018_Yamato_1944"]["sec"]["fa"], [50, 32])
+        self.assertEqual(self.by["PGSB108_Bismarck"]["sec"]["fa"], [54, 44])
+        self.assertEqual(self.by["PGSD110_Z_52"]["torp"]["fa"], [40, 47])
+        ia = {sh["type"]: sh.get("ia") for sh in self.by["PJSB018_Yamato_1944"]["main"]["shells"]}
+        self.assertEqual(ia["AP"], [6.3, 9.7, 13.9, 18.6])
+        self.assertEqual(ia["HE"], [7.8, 13.4, 20.9, 29.8])
+        with_sec = [s for s in self.data["ships"] if s.get("sec")]
+        self.assertGreater(sum(1 for s in with_sec if s["sec"].get("fa")), 0.95 * len(with_sec))
+        with_torp = [s for s in self.data["ships"] if s.get("torp")]
+        self.assertGreater(sum(1 for s in with_torp if s["torp"].get("fa")), 0.9 * len(with_torp))
+        shells = [sh for s in self.data["ships"] for sh in (s.get("main") or {}).get("shells", []) if sh["type"] in ("AP", "HE", "SAP")]
+        self.assertGreater(sum(1 for sh in shells if sh.get("ia")), 0.9 * len(shells))
+
+    def test_torpedo_details(self):
+        # 反应时间、上浮距离用游戏参数算，和浩舰一致：岛风三种鱼雷 15 s / 166 m、9.4 s / 180 m、8.8 s / 204 m；Z-52 7.6 s / 185 m
+        shima = self.by["PJSD012_Shimakaze_1943"]["torp"]
+        opts = {o["speed"]: o for o in [shima] + shima.get("alt", [])}
+        self.assertEqual((opts[62.0]["rt"], opts[62.0]["arm"]), (15.0, 166))
+        self.assertEqual((opts[67.0]["rt"], opts[67.0]["arm"]), (9.4, 180))
+        self.assertEqual((opts[76.0]["rt"], opts[76.0]["arm"]), (8.8, 204))
+        self.assertEqual(shima["ang"], [6.0, 20.0])
+        z52 = self.by["PGSD110_Z_52"]["torp"]
+        self.assertEqual((z52["rt"], z52["arm"], z52["ang"]), (7.6, 185, [4.8, 16.0]))
+        # 几种发射管混装：总统号 2 座四联装 + 4 座单装，散布角度取四联装的
+        pres = self.by["PASB520_President"]["torp"]
+        self.assertEqual((pres["mix"], pres["total"], pres["ang"]), ("2×4 + 4×1", 12, [4.8, 16.0]))
 
     @unittest.skipUnless(os.path.exists(PLATES_JSON), "没有 plates.json")
     def test_plates(self):

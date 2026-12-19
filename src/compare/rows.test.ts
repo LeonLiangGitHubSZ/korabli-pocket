@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Ship } from "../data/types";
-import { bestIndexes, buildSections, findRow, overmatchCaliber, plainLabel, rowKey, sortShips, type Row } from "./rows";
+import { angText, bestIndexes, buildSections, findRow, overmatchCaliber, plainLabel, rowKey, sortShips, type Row } from "./rows";
 
 describe("overmatchCaliber", () => {
   it("口径 > 厚度 × 14.3 才能碾压", () => {
@@ -8,6 +8,14 @@ describe("overmatchCaliber", () => {
     expect(overmatchCaliber(19)).toBe(272);
     expect(overmatchCaliber(25)).toBe(358); // 356 打不穿 25 mm，380 可以
     expect(overmatchCaliber(32)).toBe(458); // 460 能碾压 32 mm
+  });
+});
+
+describe("angText", () => {
+  it("鱼雷散布角度：窄、宽一样时只写一个", () => {
+    expect(angText([6, 20])).toBe("6 / 20");
+    expect(angText([4.8, 16])).toBe("4.8 / 16");
+    expect(angText([1, 1])).toBe("1");
   });
 });
 

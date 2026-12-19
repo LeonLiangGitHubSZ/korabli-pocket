@@ -99,6 +99,36 @@ describe("新增数据", () => {
     expect(withMain.filter((s) => s.main?.fa).length / withMain.length).toBeGreaterThan(0.95);
   });
 
+  // 同名的行（主炮和副炮都有“前齐射角 °”）按分区找
+  const secCell = (title: string, label: string, key: string) =>
+    buildSections(5).find((sec) => sec.title.startsWith(title))!.rows.find((r) => plainLabel(r) === label)!.get(find(key));
+
+  it("副炮前后齐射角（浩舰的值）：大和 50 / 32，俾斯麦 54 / 44", () => {
+    expect(secCell("副炮", "前齐射角 °", "PJSB018_Yamato_1944")?.text).toBe("50");
+    expect(secCell("副炮", "后齐射角 °", "PJSB018_Yamato_1944")?.text).toBe("32");
+    expect(secCell("副炮", "前齐射角 °", "PGSB108_Bismarck")?.v).toBe(54);
+    const withSec = ships.ships.filter((s) => s.sec);
+    expect(withSec.filter((s) => s.sec?.fa).length / withSec.length).toBeGreaterThan(0.95);
+  });
+
+  it("鱼雷：Z-52 反应时间 7.6 s、上浮距离 185 m、散布角度 4.8 / 16、射界 40 / 47；总统号发射管混装", () => {
+    expect(secCell("鱼雷", "反应时间 s", "PGSD110_Z_52")?.text).toBe("7.6");
+    expect(secCell("鱼雷", "上浮距离 m", "PGSD110_Z_52")?.text).toBe("185");
+    expect(secCell("鱼雷", "散布角度 °", "PGSD110_Z_52")?.text).toBe("4.8 / 16");
+    expect(secCell("鱼雷", "前射界 °", "PGSD110_Z_52")?.v).toBe(40);
+    expect(secCell("鱼雷", "后射界 °", "PGSD110_Z_52")?.v).toBe(47);
+    expect(secCell("鱼雷", "发射管", "PASB520_President")).toEqual({ v: 12, text: "2×4\n+ 4×1" });
+    const withTorp = ships.ships.filter((s) => s.torp);
+    expect(withTorp.every((s) => s.torp?.rt && s.torp.arm && s.torp.ang)).toBe(true);
+  });
+
+  it("落角（浩舰的值）：大和 AP 10 km 6.3°、22 km 18.6°；大多数炮弹都有", () => {
+    const ap = find("PJSB018_Yamato_1944").main!.shells.find((x) => x.type === "AP")!;
+    expect(ap.ia).toEqual([6.3, 9.7, 13.9, 18.6]);
+    const shells = ships.ships.flatMap((s) => s.main?.shells ?? []).filter((x) => ["AP", "HE", "SAP"].includes(x.type));
+    expect(shells.filter((x) => x.ia).length / shells.length).toBeGreaterThan(0.95);
+  });
+
   it("总统有弹射起步，红旗有作战指令", () => {
     expect(cell("弹射起步", "PASB520_President")?.text).toBe("推力 ×1.75");
     expect(cell("作战指令（F）", "PRSB530_Krasnoe_Znamya")?.text).toBe("即时攻击反制");

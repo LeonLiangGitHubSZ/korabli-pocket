@@ -87,6 +87,15 @@ function secDisp(s: Ship, f: (d: Dispersion) => string): Cell | null {
 /** 齐射角的说明（详情页、对比页脚注共用） */
 export const FA_NOTE =
   "前齐射角：目标偏离船头至少这么多度，主炮才能全部朝它开火（两翼炮塔只算朝向这一侧的）；后齐射角按船尾算，都是越小越好。数值取自浩舰。";
+export const SEC_FA_NOTE = "副炮前后齐射角：目标偏离船头 / 船尾至少这么多度，这一侧的副炮才能全部朝它开火，越小越好。数值取自浩舰。";
+export const TORP_NOTE =
+  "鱼雷反应时间 = 被发现距离 ÷ 鱼雷航速，就是敌人看到鱼雷以后还有几秒能躲，越短越难躲；上浮距离：鱼雷发射后要跑这么远才能引爆，目标比这还近就打不响；散布角度分窄、宽两档；前 / 后射界：目标偏离船头 / 船尾至少这么多度，鱼雷管才能转过去发射（取自浩舰）。";
+/** 落角对应的距离（km），和管线的 IA_KMS 一致 */
+export const IA_KMS = [10, 14, 18, 22];
+export const IA_NOTE = "落角：炮弹落到海面时和水平面的夹角，越大炮弹越陡：打甲板更容易打穿，打装甲带更难。数值取自浩舰，只有这四个距离，超出射程的不列。";
+
+/** 鱼雷散布角度：窄、宽一样时只写一个 */
+export const angText = (a: [number, number]) => (a[0] === a[1] ? num(a[0], 1) : `${num(a[0], 1)} / ${num(a[1], 1)}`);
 
 /** 主炮某弹种的单轮伤害：全部炮管齐射一轮 */
 export const mainSalvo = (s: Ship, type: string) => {
@@ -226,6 +235,8 @@ export function buildSections(maxSlots: number): Section[] {
           label: "组成",
           get: (s) => (s.sec ? { v: s.sec.groups.reduce((a, g) => a + g.barrels, 0), text: s.sec.groups.map((g) => `${g.cal}×${g.barrels}`).join("\n") } : null),
         },
+        { label: "前齐射角 °", get: (s) => n(s.sec?.fa?.[0], 0), better: "lo" },
+        { label: "后齐射角 °", get: (s) => n(s.sec?.fa?.[1], 0), better: "lo" },
         { label: "装填 s", get: (s) => perGroup(s, (g) => g.reload, 2), better: "lo" },
         { label: "伤害", get: (s) => perGroup(s, (g) => g.shell?.dmg, 0), better: "hi" },
         { label: "每分钟伤害", get: (s) => n(secDpm(s), 0), better: "hi" },
@@ -251,12 +262,25 @@ export function buildSections(maxSlots: number): Section[] {
       title: "鱼雷",
       rows: [
         { label: "型号", get: (s) => (s.torp ? { text: s.torp.name ?? "—", sub: s.torp.alt?.length ? `另有 ${s.torp.alt.length} 种可换` : undefined } : null) },
-        { label: "发射管", get: (s) => (s.torp ? { v: s.torp.launchers * s.torp.tubes, text: `${s.torp.launchers}×${s.torp.tubes}` } : null) },
+        {
+          label: "发射管",
+          get: (s) => {
+            const t = s.torp;
+            if (!t) return null;
+            // 几种发射管混装：“2×4 + 4×1”在“+”前折行
+            return t.mix ? { v: t.total, text: t.mix.replaceAll(" + ", "\n+ ") } : { v: t.launchers * t.tubes, text: `${t.launchers}×${t.tubes}` };
+          },
+        },
         { label: "装填 s", get: (s) => n(s.torp?.reload, 1), better: "lo" },
         { label: "伤害", get: (s) => n(s.torp?.dmg, 0), better: "hi" },
         { label: "航速 节", get: (s) => n(s.torp?.speed, 1), better: "hi" },
         { label: "射程 km", get: (s) => n(s.torp?.range), better: "hi" },
         { label: "被发现 km", get: (s) => n(s.torp?.det), better: "lo" },
+        { label: "反应时间 s", get: (s) => n(s.torp?.rt, 1), better: "lo" },
+        { label: "上浮距离 m", get: (s) => n(s.torp?.arm, 0), better: "lo" },
+        { label: "散布角度 °", get: (s) => (s.torp?.ang ? { text: angText(s.torp.ang) } : null) },
+        { label: "前射界 °", get: (s) => n(s.torp?.fa?.[0], 0), better: "lo" },
+        { label: "后射界 °", get: (s) => n(s.torp?.fa?.[1], 0), better: "lo" },
         {
           label: "可换鱼雷",
           get: (s) => (s.torp?.alt?.length ? { text: s.torp.alt.map((t) => `${t.name ?? "?"}\n${num(t.range)} km / ${num(t.speed, 1)} 节\n伤害 ${t.dmg}`).join("\n") } : null),

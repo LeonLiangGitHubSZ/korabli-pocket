@@ -16,6 +16,8 @@ export interface Shell {
   fuseTh?: number;
   ric?: [number, number];
   norm?: number;
+  /** 落角（度），依次对应 IA_KMS（10 / 14 / 18 / 22 km）；取自浩舰，超出射程或没有数据为 null */
+  ia?: (number | null)[];
 }
 
 /** 散布公式参数（游戏算法）：水平半径 = h0 + hk × 距离(km)；垂直 = 水平 × 系数 */
@@ -63,17 +65,32 @@ export interface Secondary {
   sigmaHalf?: number;
   disp?: Dispersion;
   groups: SecondaryGroup[];
+  /** 前后齐射角（度）：目标偏离船头 / 船尾至少这么多度，这一侧的副炮才能全部开火。取自浩舰 */
+  fa?: [number, number];
 }
 
 export interface Torpedo {
   name?: string;
   launchers: number;
+  /** 每座的管数（几种发射管混装时是第一座的，要看 mix） */
   tubes: number;
+  /** 几种发射管混装时的组成，比如“2×4 + 4×1” */
+  mix?: string;
+  /** 混装时的总管数 */
+  total?: number;
   reload: number;
   dmg: number;
   speed: number;
   range: number;
   det: number;
+  /** 反应时间（s）= 被发现距离 ÷ 鱼雷航速 */
+  rt?: number;
+  /** 上浮距离（m）：发射后要跑这么远才能引爆 */
+  arm?: number;
+  /** 散布角度（度）：[窄, 宽] */
+  ang?: [number, number];
+  /** 前后最小射界（度）：发射管的属性，只有默认鱼雷有。取自浩舰 */
+  fa?: [number, number];
   /** 升级树里其他可换装的鱼雷 */
   alt?: Torpedo[];
 }

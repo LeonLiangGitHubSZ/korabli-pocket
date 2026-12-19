@@ -8,7 +8,7 @@ import { apPen, distanceColumns, hasBallistics } from "../lib/ballistics";
 import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
 import { int, num, signed } from "../lib/format";
 import { ConsSlot } from "./Consumables";
-import { FA_NOTE, groupDpm, hlText, overmatchCaliber, secDpm } from "./rows";
+import { angText, FA_NOTE, groupDpm, hlText, IA_KMS, IA_NOTE, overmatchCaliber, SEC_FA_NOTE, secDpm, TORP_NOTE } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
@@ -117,6 +117,33 @@ function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf, shells }: {
           落弹时间是游戏里显示的炮弹飞行时间。AP 穿深是打竖直装甲（装甲带）的穿深，已减去转正角；HE、SAP 的穿深不随距离变化，见下面的炮弹参数。按公开的弹道模型计算，仅供参考。
         </p>
       ) : null}
+    </>
+  );
+}
+
+/** 主炮落角（浩舰的值，只有 IA_KMS 这几个距离）：每个弹种一行，超出射程的距离不列 */
+function ImpactAngles({ shells, maxKm }: { shells: Shell[]; maxKm: number }) {
+  const list = shells.filter((x) => x.ia?.some((a) => a != null));
+  const cols = IA_KMS.map((km, j) => ({ km, j })).filter(({ km }) => km <= maxKm + 0.05);
+  if (!list.length || !cols.length) return null;
+  return (
+    <>
+      <h3>落角（°）</h3>
+      <table className="mini">
+        <thead><tr><th>弹种</th>{cols.map(({ km }) => <th key={km}>{km}<br />km</th>)}</tr></thead>
+        <tbody>
+          {list.map((x, i) => (
+            <tr key={i}>
+              <td>{x.type}</td>
+              {cols.map(({ km, j }) => {
+                const a = x.ia?.[j];
+                return <td key={km}>{a == null ? "—" : num(a, 1)}</td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="muted">{IA_NOTE}</p>
     </>
   );
 }
@@ -252,6 +279,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
               <DispersionBlock d={s.main.dispF} maxKm={s.main.range} steps={[5, 10, 15, 20, 25]} sigma={s.main.sigma} sigmaHalf={s.main.sigmaHalf} shells={s.main.shells} />
             </>
           ) : <Grid items={[["Sigma", num(s.main.sigma)]]} />}
+          <ImpactAngles shells={s.main.shells} maxKm={s.main.range} />
           <h3>炮弹</h3>
           <DamageTable m={s.main} />
           {s.main.shells.map((x, i) => (
@@ -263,7 +291,11 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
       {s.sec && (
         <section className="card">
           <h2>副炮（射程 {num(s.sec.range)} km）</h2>
-          <Grid items={[["每分钟伤害", secDpm(s) ? `${Math.round(secDpm(s)!)}（所有副炮合计，实际一侧通常只有一部分能开火）` : null]]} />
+          <Grid items={[
+            ["每分钟伤害", secDpm(s) ? `${Math.round(secDpm(s)!)}（所有副炮合计，实际一侧通常只有一部分能开火）` : null],
+            ["前后齐射角", s.sec.fa ? `前 ${s.sec.fa[0]}° · 后 ${s.sec.fa[1]}°` : null],
+          ]} />
+          {s.sec.fa && <p className="muted">{SEC_FA_NOTE}</p>}
           {s.sec.groups.map((g, i) => (
             <div className="shell" key={i}>
               <b>{g.cal} mm × {g.barrels}</b>{" "}
@@ -296,14 +328,19 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
           {[s.torp, ...(s.torp.alt ?? [])].map((x, i) => (
             <Grid key={i} items={[
               ["型号", i === 0 && s.torp?.alt?.length ? <>{x.name} <span className="muted">（满级默认）</span></> : x.name],
-              ["发射管", `${x.launchers} 座 × ${x.tubes} 管`],
+              ["发射管", x.mix ? `${x.mix}（共 ${x.total} 管）` : `${x.launchers} 座 × ${x.tubes} 管`],
               ["装填", `${num(x.reload, 1)} s`],
               ["伤害", x.dmg],
               ["航速", `${num(x.speed, 1)} 节`],
               ["射程", `${num(x.range)} km`],
               ["被发现距离", `${num(x.det)} km`],
+              ["反应时间", x.rt != null ? `${num(x.rt, 1)} s` : null],
+              ["上浮距离", x.arm != null ? `${x.arm} m` : null],
+              ["散布角度", x.ang ? (x.ang[0] === x.ang[1] ? `${angText(x.ang)}°` : `窄 ${num(x.ang[0], 1)}° · 宽 ${num(x.ang[1], 1)}°`) : null],
+              ["前后最小射界", x.fa ? `前 ${x.fa[0]}° · 后 ${x.fa[1]}°` : null],
             ]} />
           ))}
+          <p className="muted">{TORP_NOTE}</p>
         </section>
       )}
 

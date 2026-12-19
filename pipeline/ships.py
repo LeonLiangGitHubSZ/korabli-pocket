@@ -31,11 +31,15 @@ TEST_GROUPS = {"demoWithoutStats", "demoWithoutStatsPrem"}
 INCLUDED_GROUPS = PLAYABLE_GROUPS | TEST_GROUPS
 BW_TO_M = 30.0                # BigWorld 距离单位 → 米
 TORPEDO_DAMAGE_DIV = 3.0      # 鱼雷伤害 = alphaDamage / 3 + damage（游戏代码 ModifiersApply.getTorpedoDamage）
+# 鱼雷每秒走的距离（米）= 航速（节）× 0.514444 × 5.22。反应时间 = 被发现距离 ÷ 这个速度，上浮距离 = armingTime × 这个速度；
+# 和浩舰 593 种鱼雷逐个核对：上浮距离全部一致，反应时间只差 1 种（浩舰把同航速同射程的另一种鱼雷算进去了）
+TORP_M_PER_KN = 0.514444 * 5.22
+IA_KMS = (10, 14, 18, 22)     # 浩舰给的落角对应这几个距离（km）
 DEFAULT_UW_COEFF = 0.333      # 鱼雷防护基准：floodNodes[0][0] 等于它时防护为 0
 PORT_SHIP_TIME_SCALE = 2.61   # 港口显示转舵时间 = 原始值 × 2 / 2.61（游戏代码常量）
 TICKS_PER_SECOND = 7          # 黑云伤害 = bubbleDamage × 每秒 7 个服务器帧
 SHIP_MODEL_TO_M = 15.0        # 船体模型坐标 1 单位 ≈ 15 米（landaire/wows-toolkit 实测，误差约 ±3%）；水线在 y = 0
-SCHEMA = 4                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
+SCHEMA = 5                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
 DEFAULT_FORSAG_MAX_SPEED = 2.5  # 引擎“起步加力”默认只到 2.5 节（几乎没有效果），比它大才算弹射起步
 
 NATION_ZH = {
@@ -413,7 +417,15 @@ def torpedo_info(tm: dict, gp: dict, tr: dict | None = None):
     g0 = guns[0]
     ammo = g0["ammoList"][0] if g0.get("ammoList") and g0["ammoList"][0] in gp else None
     t = gp_safe.todict(gp.get(ammo)) if ammo else {}
-    return {
+    speed, det, arming = t.get("speed") or 0, t.get("visibilityFactor") or 0, t.get("armingTime")
+    m_per_s = speed * TORP_M_PER_KN
+    # 几种发射管混装（比如 2 座四联装 + 4 座单装）：写出组成；散布角度取管数最多的那种（浩舰也是这么挑的）
+    kinds = defaultdict(int)
+    for gun in guns:
+        kinds[gun.get("numBarrels") or 1] += 1
+    main_gun = max(guns, key=lambda x: x.get("numBarrels") or 1)
+    ang = [r(x, 1) for x in (main_gun.get("torpedoAngles") or [])[:2] if isinstance(x, (int, float))]
+    info = {
         "name": (tr or {}).get("IDS_" + ammo.upper()) if ammo else None,
         "launchers": len(guns), "tubes": g0.get("numBarrels"),
         "reload": r(g0.get("shotDelay"), 1),
@@ -421,7 +433,14 @@ def torpedo_info(tm: dict, gp: dict, tr: dict | None = None):
         "speed": r(t.get("speed"), 1),
         "range": r((t.get("maxDist") or 0) * BW_TO_M / 1000.0, 2),
         "det": r(t.get("visibilityFactor"), 2),
+        "rt": r(det * 1000 / m_per_s, 1) if det and m_per_s else None,
+        "arm": r(arming * m_per_s, 0) if arming and m_per_s else None,
+        "ang": ang if len(ang) == 2 else None,
     }
+    if len(kinds) > 1:
+        info["mix"] = " + ".join("%d×%d" % (n, b) for b, n in sorted(kinds.items(), reverse=True))
+        info["total"] = sum(b * n for b, n in kinds.items())
+    return info
 
 
 def torpedo_options(s: dict, chosen: str, gp: dict, tr: dict):
@@ -778,6 +797,12 @@ def apply_splash(items: list[dict], splash_dir: str | None):
 
 
 # ---------------------------------------------------------------- 浩舰补充数据
+# 游戏参数里算不出来的几样用浩舰（iwarship.net）的值（主人同意）：主炮 / 副炮前后齐射角、鱼雷前后最小射界
+# （炮塔、发射管朝向在游戏模型里，GameParams 没有），主炮落角（按公开弹道模型算的和浩舰差 0.2–0.5°）。
+# 下载来的文件只当数据读；格式不对的行跳过；挑出来的几行值不一样就不填（宁缺毋错）。
+IW_AMMO = {"AP": "AP", "HE": "HE", "CS": "SAP"}  # 浩舰的弹种写法 → 我们的
+
+
 def layout_key(s) -> str:
     """炮塔布局的统一写法：我们的“1×4 + 2×3”和浩舰的“1x4+2x3”都变成“1x4+2x3”。"""
     return s.replace("×", "x").replace(" ", "") if isinstance(s, str) else ""
@@ -787,40 +812,115 @@ def _is_num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
 
 
-def iwarship_angles(path: str) -> dict[str, list[tuple]]:
-    """浩舰舰船详情里的主炮前后齐射角：{船 key: [(口径 mm, 布局, [前, 后]), …]}，有几种主炮配置的船有几行。
-    下载来的文件只当数据读；每一段是 JSON 字符串，要再解析一次；格式不对的行跳过。"""
+def _pair(v):
+    """浩舰的 [前, 后]：两个 0–180 的数，取整；格式不对返回 None。"""
+    if isinstance(v, list) and len(v) == 2 and all(_is_num(x) and 0 <= x <= 180 for x in v):
+        return [r(v[0], 0), r(v[1], 0)]
+    return None
+
+
+def iwarship_extra(path: str) -> dict[str, dict[str, list[tuple]]]:
+    """浩舰舰船详情里要用的几样，按船 key 分好（有几种配置的船有几行）：
+    art   主炮：(口径 mm, 布局, [前齐射角, 后齐射角])
+    sec   副炮：([前齐射角, 后齐射角],)
+    torp  鱼雷：(航速 节, 射程 km, [前最小射界, 后最小射界])
+    shell 主炮炮弹：(弹种, 弹重 kg, 初速 m/s, [IA_KMS 各距离的落角])
+    每一段是 JSON 字符串，要再解析一次。"""
     with open(path, encoding="utf-8") as fh:
         raw = json.load(fh)
-    rows = raw.get("artillery") if isinstance(raw, dict) else None
-    if isinstance(rows, str):
-        rows = json.loads(rows)
-    out: dict[str, list[tuple]] = defaultdict(list)
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        name, fa, cal = row.get("name"), row.get("horizSector"), row.get("barrelDiameter")
-        if not isinstance(name, str) or not isinstance(fa, list) or len(fa) != 2 or not _is_num(cal):
-            continue
-        if not all(_is_num(x) and 0 <= x <= 180 for x in fa):
-            continue
-        out[name].append((cal, layout_key(row.get("number")), [r(fa[0], 0), r(fa[1], 0)]))
-    return dict(out)
+
+    def rows(name):
+        v = raw.get(name) if isinstance(raw, dict) else None
+        if isinstance(v, str):
+            v = json.loads(v)
+        return [x for x in v if isinstance(x, dict) and isinstance(x.get("name"), str)] if isinstance(v, list) else []
+
+    out = {k: defaultdict(list) for k in ("art", "sec", "torp", "shell")}
+    for x in rows("artillery"):
+        fa, cal = _pair(x.get("horizSector")), x.get("barrelDiameter")
+        if fa and _is_num(cal):
+            out["art"][x["name"]].append((cal, layout_key(x.get("number")), fa))
+    for x in rows("atba"):
+        fa = _pair(x.get("horizSector"))
+        if fa:
+            out["sec"][x["name"]].append((fa,))
+    for x in rows("torpedoes"):
+        fa, speed, rng = _pair(x.get("horizSector")), x.get("speed"), x.get("maxDist")
+        if fa and _is_num(speed) and _is_num(rng):
+            out["torp"][x["name"]].append((speed, rng, fa))
+    for x in rows("penetration"):
+        typ, mass, v = IW_AMMO.get(x.get("ammoType")), x.get("Pms"), x.get("Psp")
+        ia = [x.get("impactAngleAt%d" % km) for km in IA_KMS]
+        ia = [r(a, 1) if _is_num(a) and 0 <= a <= 90 else None for a in ia]
+        if typ and _is_num(mass) and _is_num(v) and any(a is not None for a in ia):
+            out["shell"][x["name"]].append((typ, mass, v, ia))
+    return {k: dict(v) for k, v in out.items()}
 
 
-def match_firing_angles(items: list[dict], angles: dict[str, list[tuple]]) -> dict[int, list[int]]:
-    """按船 key 找浩舰的行：{船 ID: [前, 后]}。有几种主炮配置时挑口径相同的，还不止一种再看炮塔布局；挑不出唯一值就不填。"""
+def _unique(vals):
+    """几行的值都一样才返回这个值，否则 None。"""
+    seen = {json.dumps(v) for v in vals}
+    return json.loads(seen.pop()) if len(seen) == 1 else None
+
+
+def match_firing_angles(items: list[dict], art: dict[str, list[tuple]]) -> dict[int, list[int]]:
+    """主炮前后齐射角：{船 ID: [前, 后]}。有几种主炮配置时挑口径相同的，还不止一种再看炮塔布局。"""
     out = {}
     for s in items:
         m = s.get("main")
-        rows = angles.get(s.get("key")) if m else None
+        rows = art.get(s.get("key")) if m else None
         if not rows:
             continue
         same_cal = [x for x in rows if abs(x[0] - (m.get("cal") or 0)) <= 1]
         pick = [x for x in same_cal if x[1] == layout_key(m.get("layout"))] or same_cal
-        vals = {tuple(x[2]) for x in pick}
-        if len(vals) == 1:
-            out[s["id"]] = list(vals.pop())
+        v = _unique(x[2] for x in pick) if pick else None
+        if v:
+            out[s["id"]] = v
+    return out
+
+
+def match_sec_angles(items: list[dict], sec: dict[str, list[tuple]]) -> dict[int, list[int]]:
+    """副炮前后齐射角：{船 ID: [前, 后]}。"""
+    out = {}
+    for s in items:
+        rows = sec.get(s.get("key")) if s.get("sec") else None
+        v = _unique(x[0] for x in rows) if rows else None
+        if v:
+            out[s["id"]] = v
+    return out
+
+
+def match_torp_angles(items: list[dict], torp: dict[str, list[tuple]]) -> dict[int, list[int]]:
+    """鱼雷前后最小射界（发射管的属性）：{船 ID: [前, 后]}，按默认鱼雷的航速和射程找浩舰的行
+    （浩舰只收了每艘船的默认鱼雷，可换的鱼雷没有）。"""
+    out = {}
+    for s in items:
+        t = s.get("torp")
+        rows = torp.get(s.get("key")) if t else None
+        if not rows:
+            continue
+        pick = [x for x in rows if abs(x[0] - (t.get("speed") or 0)) < 0.6 and abs(x[1] - (t.get("range") or 0)) < 0.06]
+        v = _unique(x[2] for x in pick) if pick else None
+        if v:
+            out[s["id"]] = v
+    return out
+
+
+def match_impact_angles(items: list[dict], shell: dict[str, list[tuple]]) -> dict[tuple[int, int], list]:
+    """主炮落角：{(船 ID, 第几种炮弹): [IA_KMS 各距离的落角]}，按弹种、弹重、初速找浩舰的行
+    （我们的初速是整数，浩舰的带半米，比如 731.5，所以初速差 1 m/s 以内都算）。"""
+    out = {}
+    for s in items:
+        m = s.get("main")
+        rows = shell.get(s.get("key")) if m else None
+        if not rows:
+            continue
+        for i, sh in enumerate(m.get("shells") or []):
+            pick = [x for x in rows if x[0] == sh.get("type") and abs(x[1] - (sh.get("mass") or 0)) < 0.5
+                    and abs(x[2] - (sh.get("v") or 0)) <= 1]
+            v = _unique(x[3] for x in pick) if pick else None
+            if v:
+                out[(s["id"], i)] = v
     return out
 
 
