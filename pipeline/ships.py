@@ -35,7 +35,7 @@ DEFAULT_UW_COEFF = 0.333      # 鱼雷防护基准：floodNodes[0][0] 等于它�
 PORT_SHIP_TIME_SCALE = 2.61   # 港口显示转舵时间 = 原始值 × 2 / 2.61（游戏代码常量）
 TICKS_PER_SECOND = 7          # 黑云伤害 = bubbleDamage × 每秒 7 个服务器帧
 SHIP_MODEL_TO_M = 15.0        # 船体模型坐标 1 单位 ≈ 15 米（landaire/wows-toolkit 实测，误差约 ±3%）；水线在 y = 0
-SCHEMA = 3                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
+SCHEMA = 4                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
 DEFAULT_FORSAG_MAX_SPEED = 2.5  # 引擎“起步加力”默认只到 2.5 节（几乎没有效果），比它大才算弹射起步
 
 NATION_ZH = {
@@ -777,6 +777,53 @@ def apply_splash(items: list[dict], splash_dir: str | None):
     return ok
 
 
+# ---------------------------------------------------------------- 浩舰补充数据
+def layout_key(s) -> str:
+    """炮塔布局的统一写法：我们的“1×4 + 2×3”和浩舰的“1x4+2x3”都变成“1x4+2x3”。"""
+    return s.replace("×", "x").replace(" ", "") if isinstance(s, str) else ""
+
+
+def _is_num(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def iwarship_angles(path: str) -> dict[str, list[tuple]]:
+    """浩舰舰船详情里的主炮前后齐射角：{船 key: [(口径 mm, 布局, [前, 后]), …]}，有几种主炮配置的船有几行。
+    下载来的文件只当数据读；每一段是 JSON 字符串，要再解析一次；格式不对的行跳过。"""
+    with open(path, encoding="utf-8") as fh:
+        raw = json.load(fh)
+    rows = raw.get("artillery") if isinstance(raw, dict) else None
+    if isinstance(rows, str):
+        rows = json.loads(rows)
+    out: dict[str, list[tuple]] = defaultdict(list)
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        name, fa, cal = row.get("name"), row.get("horizSector"), row.get("barrelDiameter")
+        if not isinstance(name, str) or not isinstance(fa, list) or len(fa) != 2 or not _is_num(cal):
+            continue
+        if not all(_is_num(x) and 0 <= x <= 180 for x in fa):
+            continue
+        out[name].append((cal, layout_key(row.get("number")), [r(fa[0], 0), r(fa[1], 0)]))
+    return dict(out)
+
+
+def match_firing_angles(items: list[dict], angles: dict[str, list[tuple]]) -> dict[int, list[int]]:
+    """按船 key 找浩舰的行：{船 ID: [前, 后]}。有几种主炮配置时挑口径相同的，还不止一种再看炮塔布局；挑不出唯一值就不填。"""
+    out = {}
+    for s in items:
+        m = s.get("main")
+        rows = angles.get(s.get("key")) if m else None
+        if not rows:
+            continue
+        same_cal = [x for x in rows if abs(x[0] - (m.get("cal") or 0)) <= 1]
+        pick = [x for x in same_cal if x[1] == layout_key(m.get("layout"))] or same_cal
+        vals = {tuple(x[2]) for x in pick}
+        if len(vals) == 1:
+            out[s["id"]] = list(vals.pop())
+    return out
+
+
 # ---------------------------------------------------------------- 主流程
 def load_ru_names(path: str | None) -> dict[int, str]:
     out: dict[int, str] = {}
@@ -875,10 +922,11 @@ def _prune(o):
     return o
 
 
-def write_ships(path: str, ships: list[dict], version: str):
+def write_ships(path: str, ships: list[dict], version: str, with_plates: bool = True):
     """一行一艘船：文件小，版本之间的改动在 git 里一目了然。
 
-    逐块装甲（armor.plates）只有详情页用，单独写到同目录的 plates.json，打开详情页时才下载。"""
+    逐块装甲（armor.plates）只有详情页用，单独写到同目录的 plates.json，打开详情页时才下载。
+    with_plates = False：只重写 ships.json（在上一版数据上补数值时，手里没有逐块装甲，不能覆盖 plates.json）。"""
     rows, plates = [], {}
     for s in ships:
         s = {k: v for k, v in s.items() if k not in ("_model", "_citBoxes")}
@@ -890,6 +938,8 @@ def write_ships(path: str, ships: list[dict], version: str):
         rows.append(s)
     _write_lines(path, '{"version":%s,"count":%d,"ships":[\n' % (json.dumps(version, ensure_ascii=False), len(rows)),
                  (json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in rows), "\n]}\n")
+    if not with_plates:
+        return
     _write_lines(os.path.join(os.path.dirname(path), "plates.json"),
                  '{"version":%s,"ships":{\n' % json.dumps(version, ensure_ascii=False),
                  ("%s:%s" % (json.dumps(k), json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in plates.items()),

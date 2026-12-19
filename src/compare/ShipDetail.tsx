@@ -8,7 +8,7 @@ import { apPen, distanceColumns, hasBallistics } from "../lib/ballistics";
 import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
 import { int, num, signed } from "../lib/format";
 import { ConsSlot } from "./Consumables";
-import { groupDpm, hlText, overmatchCaliber, secDpm } from "./rows";
+import { FA_NOTE, groupDpm, hlText, overmatchCaliber, secDpm } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
@@ -242,8 +242,10 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
             ["装填", `${num(s.main.reload)} s`],
             ["射程", `${num(s.main.range)} km`],
             ["180° 转向", s.main.rot180 != null ? `${num(s.main.rot180, 1)} s` : null],
+            ["前后齐射角", s.main.fa ? `前 ${s.main.fa[0]}° · 后 ${s.main.fa[1]}°` : null],
             ["最大射程散布", s.main.disp != null ? `${s.main.disp} m` : null],
           ]} />
+          {s.main.fa && <p className="muted">{FA_NOTE}</p>}
           {s.main.dispF ? (
             <>
               <h3>散布</h3>

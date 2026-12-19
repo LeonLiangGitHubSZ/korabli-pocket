@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { AboutPage } from "./about/AboutPage";
 import { ComparePage } from "./compare/ComparePage";
 import { loadShips, useAsync } from "./data/load";
@@ -9,23 +9,31 @@ import { StatsPage } from "./stats/StatsPage";
 type Tab = "compare" | "stats" | "about";
 const TABS: [Tab, string, string][] = [["compare", "⚓", "对比"], ["stats", "📊", "战绩"], ["about", "ℹ️", "关于"]];
 
-export function App() {
-  const [tab, setTab] = useState<Tab>(() => load<Tab>("tab", "compare"));
-  const ships = useAsync(loadShips);
-  const [needUpdate, setNeedUpdate] = useState(updateAvailable());
-  useEffect(() => onUpdateAvailable(() => setNeedUpdate(true)), []);
-  // 顶部栏的实际高度（含刘海区）写进 --top-h，对比表的船名表头吸顶时贴在它下面
-  const headerRef = useRef<HTMLElement>(null);
+/** 把元素的实际高度写进 CSS 变量，尺寸变了（转屏、刘海区）跟着更新 */
+function useHeightVar(ref: RefObject<HTMLElement | null>, name: string) {
   useLayoutEffect(() => {
-    const el = headerRef.current;
+    const el = ref.current;
     if (!el) return;
-    const set = () => document.documentElement.style.setProperty("--top-h", `${el.offsetHeight}px`);
+    const set = () => document.documentElement.style.setProperty(name, `${el.offsetHeight}px`);
     set();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(set);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [ref, name]);
+}
+
+export function App() {
+  const [tab, setTab] = useState<Tab>(() => load<Tab>("tab", "compare"));
+  const ships = useAsync(loadShips);
+  const [needUpdate, setNeedUpdate] = useState(updateAvailable());
+  useEffect(() => onUpdateAvailable(() => setNeedUpdate(true)), []);
+  // 顶部栏的高度（含刘海区）写进 --top-h：对比表的船名表头吸顶时贴在它下面；
+  // 底部标签栏的高度（含 Home 条）写进 --tabs-h：对比表的“移除”栏吸底时贴在它上面
+  const headerRef = useRef<HTMLElement>(null);
+  const tabsRef = useRef<HTMLElement>(null);
+  useHeightVar(headerRef, "--top-h");
+  useHeightVar(tabsRef, "--tabs-h");
   const go = (t: Tab) => {
     setTab(t);
     save("tab", t);
@@ -51,7 +59,7 @@ export function App() {
         {store && tab === "stats" && <StatsPage store={store} />}
         {store && tab === "about" && <AboutPage store={store} />}
       </main>
-      <nav className="tabs">
+      <nav className="tabs" ref={tabsRef}>
         {TABS.map(([k, icon, label]) => (
           <button key={k} className={tab === k ? "on" : ""} onClick={() => go(k)}><span className="i">{icon}</span>{label}</button>
         ))}

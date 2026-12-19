@@ -18,12 +18,21 @@ SPLASH_MAX_BYTES = 1 << 20
 MO_URL = "https://raw.githubusercontent.com/DDFantasyV/Korabli_localization_chs/main/texts/ru/LC_MESSAGES/global.mo"
 VEHICLES_RU_URL = "https://vortex.korabli.su/api/encyclopedia/ru/vehicles/"
 PR_EXPECTED_URL = "https://api.wows-numbers.com/personal/rating/expected/json/"
+# 浩舰数据库（iwarship.net）：主炮前后齐射角。炮塔朝向在游戏模型里，GameParams 没有，主人同意直接用浩舰的值
+IW_BASE = "https://iwarship.net/wowsdb/"
+IW_MAX_BYTES = 64 << 20  # 舰船详情约 7 MB
 
 
-def get(url: str, headers: dict | None = None, timeout: int = 180) -> bytes:
+def get(url: str, headers: dict | None = None, timeout: int = 180, limit: int | None = None) -> bytes:
+    """limit：最多读这么多字节，超过就报错（防止异常大的响应占满内存）。"""
     req = urllib.request.Request(url, headers={**UA, **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+        if limit is None:
+            return resp.read()
+        data = resp.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("响应超过 %d 字节：%s" % (limit, url))
+        return data
 
 
 def live_version() -> str:
@@ -100,6 +109,33 @@ def download_splash(jobs: list[tuple[str, str]], out_dir: str, workers: int = 8)
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         return sum(1 for ok in ex.map(one, todo) if ok)
+
+
+def iwarship_version() -> int | None:
+    """浩舰数据库当前的俄服（RU）数据版本号。数据库页面里有一段 const serverVersion = {"RU": {"versionId": 454, …}, …};"""
+    html = get(IW_BASE + "index", timeout=60, limit=2 << 20).decode("utf-8", "replace")
+    m = re.search(r"const\s+serverVersion\s*=\s*(\{.*?\})\s*;", html, re.S)
+    if not m:
+        return None
+    vid = ((json.loads(m.group(1)) or {}).get("RU") or {}).get("versionId")
+    return vid if isinstance(vid, int) and not isinstance(vid, bool) and vid > 0 else None
+
+
+def iwarship_file(out_dir: str, version_id: int) -> str:
+    return os.path.join(out_dir, "iwarship_%d.json" % version_id)
+
+
+def download_iwarship(version_id: int, out_dir: str) -> str:
+    """下载浩舰的俄服舰船详情（约 7 MB，只当数据读），返回本地路径；本地已有同一版本就不再下载。"""
+    os.makedirs(out_dir, exist_ok=True)
+    path = iwarship_file(out_dir, version_id)
+    if not os.path.exists(path):
+        data = get(IW_BASE + "data/get-ship-detail/%d" % version_id, timeout=180, limit=IW_MAX_BYTES)
+        json.loads(data)  # 不是 JSON 就报错，不写文件
+        with open(path + ".tmp", "wb") as fh:
+            fh.write(data)
+        os.replace(path + ".tmp", path)
+    return path
 
 
 def pr_expected(known_ids: set[int]) -> dict[str, list]:

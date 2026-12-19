@@ -1,13 +1,13 @@
 // 舰船对比：选船面板可以全选批量添加（最多 100 艘）；点左边的属性名按这一行排序（先从高到低，再点从低到高）；
-// 绿色 = 该行最好；收藏常用组合。表格本身见 CompareTable
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+// 绿色 = 该行最好；收藏常用组合；顶部标签的 × 和表格底部吸底栏的 × 都能移除船。表格本身见 CompareTable
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Sheet } from "../components/Sheet";
 import type { ShipStore } from "../data/load";
 import type { Ship } from "../data/types";
 import { load, save } from "../lib/storage";
 import { CompareTable, type ActiveSort } from "./CompareTable";
 import { Picker } from "./Picker";
-import { buildSections, findRow, plainLabel, sortShips, sortValue, type Section, type SortDir } from "./rows";
+import { buildSections, FA_NOTE, findRow, plainLabel, sortShips, sortValue, type Section, type SortDir } from "./rows";
 import { ShipDetail } from "./ShipDetail";
 import { ShipName } from "../components/ShipName";
 
@@ -52,6 +52,17 @@ export function ComparePage({ store }: { store: ShipStore }) {
     save("groups", g);
   };
   useEffect(() => save("cmpSort", sort ?? undefined), [sort]);
+  // 表格底部栏的 × 要用稳定的函数（表格是 memo 的），所以当前已选的船从 ref 里读
+  const pickedRef = useRef(picked);
+  useEffect(() => {
+    pickedRef.current = picked;
+  }, [picked]);
+  const removeShip = useCallback((s: Ship) => {
+    const next = pickedRef.current.filter((x) => x !== s.id);
+    pickedRef.current = next;
+    setPicked(next);
+    save("picked", next);
+  }, []);
   /** 第一次点从高到低，再点从低到高 */
   const onSort = useCallback(
     (key: string) => setSort((prev) => (prev?.key === key ? { key, dir: prev.dir === "desc" ? "asc" : "desc" } : { key, dir: "desc" })),
@@ -108,17 +119,17 @@ export function ComparePage({ store }: { store: ShipStore }) {
             <button className="link" onClick={() => setSort(null)}>恢复原顺序</button>
           </p>
         )}
-        <p className="muted hint">表格可左右滑动；点左边的属性名排序（第一次从高到低，再点从低到高）；绿色 = 同一行里最好的数值；点船名看完整装甲和消耗品。</p>
+        <p className="muted hint">表格可左右滑动；点左边的属性名排序（第一次从高到低，再点从低到高）；绿色 = 同一行里最好的数值；点船名看完整装甲和消耗品；表格最下面一栏（吸在底部）点 × 移除这艘船。</p>
       </section>
 
       {ships.length ? (
         <div className={stale ? "stale" : undefined}>
-          <CompareTable ships={shown} sections={sections} active={active} onSort={onSort} onDetail={setDetail} />
+          <CompareTable ships={shown} sections={sections} active={active} onSort={onSort} onDetail={setDetail} onRemove={removeShip} />
         </div>
       ) : (
         <div className="empty card">还没选船。点上面的“＋ 添加船只”。</div>
       )}
-      <p className="muted center foot">装甲写成“15–60”表示这个部位有几种厚度的板（详情里逐块列出），比较和排序按最薄处。“艏艉被碾压口径”：主炮口径大于艏艉甲板最薄处 × 14.3 时，炮弹能直接压穿。核心区高度是核心区顶部相对水线的高度（正数在水线上，负数在水线下），按游戏伤害判定盒估算，误差约 ±3%。散布是半径（和港口“最大散布”一样）；公式里 R 是距离（km），垂直系数括号里是最大射程的百分比。单轮伤害 = 单发伤害 × 炮管数；每分钟伤害 = 单轮 × 60 ÷ 装填，不含点火、进水；副炮每分钟伤害是所有副炮合计（实际一侧通常只有一部分能开火）。副炮几组数值不同时，排序按数值最大的那组；布局、组成、发射管按炮管 / 发射管总数排序。数值为满级配件，未计舰长技能和升级品。</p>
+      <p className="muted center foot">装甲写成“15–60”表示这个部位有几种厚度的板（详情里逐块列出），比较和排序按最薄处。“艏艉被碾压口径”：主炮口径大于艏艉甲板最薄处 × 14.3 时，炮弹能直接压穿。核心区高度是核心区顶部相对水线的高度（正数在水线上，负数在水线下），按游戏伤害判定盒估算，误差约 ±3%。散布是半径（和港口“最大散布”一样）；公式里 R 是距离（km），垂直系数括号里是最大射程的百分比。单轮伤害 = 单发伤害 × 炮管数；每分钟伤害 = 单轮 × 60 ÷ 装填，不含点火、进水；副炮每分钟伤害是所有副炮合计（实际一侧通常只有一部分能开火）。副炮几组数值不同时，排序按数值最大的那组；布局、组成、发射管按炮管 / 发射管总数排序。{FA_NOTE}数值为满级配件，未计舰长技能和升级品。</p>
 
       {picker && (
         <Picker

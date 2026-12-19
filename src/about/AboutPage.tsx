@@ -36,6 +36,7 @@ export function AboutPage({ store }: { store: ShipStore }) {
           <li>中文名称：DDFantasyV/Korabli_localization_chs（Apache-2.0）。</li>
           <li>装甲材质名表、港口数值换算公式、散布算法、模型尺寸换算：landaire/wows-toolkit（MIT）。</li>
           <li>弹道模型（落弹时间、穿甲弹穿深）：jcw780/wows_shell（MIT）。</li>
+          <li>主炮前后齐射角：浩舰（iwarship.net）。游戏参数里没有炮塔朝向，算不出来，直接用浩舰的值。</li>
           <li>俄文船名、战绩：俄服官网接口 vortex.korabli.su。</li>
           <li>PR 期望值：wows-numbers（国际服数据，俄服独有的船没有）。</li>
           <li>单船榜：yuyuko（只含它收录的账号，不是全服）。</li>

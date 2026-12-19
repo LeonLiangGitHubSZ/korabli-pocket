@@ -5,6 +5,7 @@
 
 - 舰船数据：GameParams、中文文本或生成逻辑（ships.SCHEMA）有变化才重建 ships.json 和 plates.json；
   核心区位置来自社区仓库的船体伤害判定盒（.splash），下载失败的船沿用上一版；
+  主炮前后齐射角来自浩舰（iwarship.net），取不到的船沿用上一版；只有浩舰换了数据版本时，在上一版数据上重填齐射角；
 - PR 期望值：每 7 天取一次，数值有变化才写 pr.json；
 - meta.json 记录游戏版本、输入文件的 SHA-256 和更新时间。
 在 GitHub Actions 里会输出 changed=true/false 和一句 summary，后续步骤据此决定要不要提交。
@@ -12,10 +13,12 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -76,6 +79,45 @@ def add_citadel(current: list[dict], old_ships: list[dict], splash_dir: str):
     print("核心区位置：%d 艘（新下载判定盒 %d 个，沿用上一版 %d 艘）" % (ok, fetched, kept))
 
 
+def local_iwarship_version(work: str) -> int | None:
+    """本机调试（--inputs）时优先用输入目录里已下载的浩舰数据，不联网。"""
+    try:
+        names = os.listdir(os.path.join(work, "iwarship"))
+    except OSError:
+        return None
+    vers = [int(m.group(1)) for n in names if (m := re.fullmatch(r"iwarship_(\d+)\.json", n))]
+    return max(vers) if vers else None
+
+
+def add_firing_angles(current: list[dict], old_ships: list[dict], work: str, iw_ver: int | None) -> int | None:
+    """主炮前后齐射角（main.fa）：用浩舰的数据；没取到的船沿用上一版（主炮口径和布局都没变时）。
+    返回用上的浩舰数据版本号；下载失败或对上的船太少（浩舰改了格式）时返回 None，全部沿用上一版。"""
+    used, n = None, 0
+    if iw_ver:
+        try:
+            path = sources.download_iwarship(iw_ver, os.path.join(work, "iwarship"))
+            found = ships.match_firing_angles(current, ships.iwarship_angles(path))
+            with_main = sum(1 for s in current if s.get("main"))
+            if len(found) < 0.5 * with_main:
+                raise ValueError("只对上 %d / %d 艘，可能是浩舰改了数据格式" % (len(found), with_main))
+            for s in current:
+                if s["id"] in found:
+                    s["main"]["fa"] = found[s["id"]]
+            used, n = iw_ver, len(found)
+        except Exception as e:  # 浩舰连不上或格式变了：沿用上一版
+            print("浩舰数据下载或解析失败（齐射角沿用上一版）：%s" % e)
+    prev = {s["id"]: s["main"] for s in old_ships if (s.get("main") or {}).get("fa")}
+    kept = 0
+    for s in current:
+        m, p = s.get("main"), prev.get(s["id"])
+        if m and "fa" not in m and p and (p.get("cal"), p.get("layout")) == (m.get("cal"), m.get("layout")):
+            m["fa"] = p["fa"]
+            kept += 1
+    missing = sum(1 for s in current if s.get("main") and "fa" not in s["main"])
+    print("主炮前后齐射角：浩舰 %d 艘（数据版本 %s），沿用上一版 %d 艘，没有数据 %d 艘" % (n, iw_ver or "—", kept, missing))
+    return used
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="输出目录（public/data）")
@@ -91,7 +133,8 @@ def main():
     ships_path = os.path.join(a.out, "ships.json")
     pr_path = os.path.join(a.out, "pr.json")
     meta = read_json(meta_path, {})
-    old_ships = read_json(ships_path, {}).get("ships", [])
+    old = read_json(ships_path, {})
+    old_ships = old.get("ships", [])
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     changes: list[str] = []
 
@@ -109,7 +152,15 @@ def main():
     if a.version:
         paths["version"] = a.version
     gp_sha, mo_sha = sha256(paths["gp"]), sha256(paths["mo"])
+    # 浩舰的数据版本（齐射角）：本机调试先用输入目录里已下载的，否则联网查；查不到不影响其余数据
+    iw_ver = local_iwarship_version(work) if a.inputs else None
+    if iw_ver is None:
+        try:
+            iw_ver = sources.iwarship_version()
+        except Exception as e:
+            print("浩舰数据版本查询失败：%s" % e)
     current = old_ships
+    meta_only = False  # 只有 meta.json 变了（记下浩舰版本号）：要提交，不用重新发布
     if (a.force or not old_ships or gp_sha != meta.get("gpSha256") or mo_sha != meta.get("moSha256")
             or meta.get("schema") != ships.SCHEMA):
         ru = ships.load_ru_names(paths.get("ru"))
@@ -118,6 +169,7 @@ def main():
         current = ships.build(paths["gp"], paths["mo"], os.path.join(HERE, "armor_materials.json"), ru)
         check_ships(current, old_ships)
         add_citadel(current, old_ships, os.path.join(work, "splash"))
+        iw_used = add_firing_angles(current, old_ships, work, iw_ver)
         label = "Live " + paths["version"]
         ships.write_ships(ships_path, current, label)
         old_ids, new_ids = {s["id"] for s in old_ships}, {s["id"] for s in current}
@@ -125,10 +177,25 @@ def main():
         removed = len(old_ids - new_ids) if old_ships else 0
         meta.update({"gameVersion": label, "gpSha256": gp_sha, "moSha256": mo_sha, "schema": ships.SCHEMA,
                      "count": len(current), "shipsUpdated": now})
+        if iw_used:
+            meta["iwVersion"] = iw_used
         note = "；新增 " + "、".join(added[:6]) + ("等 %d 艘" % len(added) if len(added) > 6 else "") if added else ""
         note += "；下架 %d 艘" % removed if removed else ""
         changes.append("舰船数据 %s，%d 艘%s" % (label, len(current), note))
         print("舰船数据已更新：%s，%d 艘" % (label, len(current)))
+    elif iw_ver and iw_ver != meta.get("iwVersion"):
+        # 游戏数据没变、只有浩舰换了数据版本（浩舰常比游戏数据晚一点更新）：在上一版数据上重填齐射角，不重新解析游戏数据
+        current = copy.deepcopy(old_ships)
+        iw_used = add_firing_angles(current, old_ships, work, iw_ver)
+        if iw_used:
+            meta["iwVersion"] = iw_used
+            meta_only = True
+            if current != old_ships:
+                ships.write_ships(ships_path, current, old.get("version") or meta.get("gameVersion") or "", with_plates=False)
+                meta["shipsUpdated"] = now
+                changes.append("主炮前后齐射角（浩舰数据版本 %d）" % iw_used)
+            else:
+                print("浩舰数据换了版本（%d），齐射角没有变化" % iw_used)
     else:
         print("舰船数据没有变化（%s）" % meta.get("gameVersion"))
 
@@ -152,10 +219,11 @@ def main():
             print("PR 期望值下载失败（继续用上一份）：%s" % e)
 
     # changed = 需要提交（含只更新了检查时间，避免每天重复去取）；deploy = 数据有变化，需要重新发布网页
-    changed = bool(changes) or checked_only
+    changed = bool(changes) or checked_only or meta_only
     if changed:
         write_json(meta_path, meta)
-    summary = "；".join(changes) or "检查 PR 期望值（无变化）"
+    quiet = (["检查 PR 期望值（无变化）"] if checked_only else []) + (["记下浩舰数据版本 %s" % meta.get("iwVersion")] if meta_only else [])
+    summary = "；".join(changes) or "；".join(quiet) or "没有变化"
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as fh:

@@ -189,6 +189,76 @@ class ConsumableTest(unittest.TestCase):
         self.assertEqual(ships.cons_fx("crashCrew", {"isAutoConsumable": True}, {}, {}), ["自动使用"])
 
 
+class FiringAnglesTest(unittest.TestCase):
+    """主炮前后齐射角：浩舰数据的解析、按口径 + 布局挑行、取不到时沿用上一版。"""
+
+    def write_iw(self, rows, path=None):
+        if path is None:
+            fd, path = tempfile.mkstemp(suffix=".json")
+            os.close(fd)
+            self.addCleanup(os.remove, path)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump({"artillery": json.dumps(rows), "hull": "[]"}, fh)  # 浩舰每一段都是 JSON 字符串
+        return path
+
+    def test_parse_and_match(self):
+        path = self.write_iw([
+            {"name": "A_Yamato", "barrelDiameter": 460, "number": "3x3", "horizSector": [32, 30]},
+            # 一艘船几种主炮配置：先按口径挑，口径相同再按炮塔布局挑
+            {"name": "B_Monaghan", "barrelDiameter": 127, "number": "4x1", "horizSector": [35, 32]},
+            {"name": "B_Monaghan", "barrelDiameter": 127, "number": "2x1", "horizSector": [0, 32]},
+            {"name": "C_Mogami", "barrelDiameter": 155, "number": "5x3", "horizSector": [45, 50]},
+            {"name": "C_Mogami", "barrelDiameter": 203, "number": "5x2", "horizSector": [35, 31]},
+            # 格式不对的行跳过
+            {"name": "D_Bad", "barrelDiameter": 100, "number": "1x1", "horizSector": [200, 30]},
+            {"name": "E_Bad", "barrelDiameter": 100, "number": "1x1", "horizSector": "32/30"},
+            {"name": "F_Bad", "barrelDiameter": True, "number": "1x1", "horizSector": [1, 2]},
+        ])
+        angles = ships.iwarship_angles(path)
+        self.assertEqual(set(angles), {"A_Yamato", "B_Monaghan", "C_Mogami"})
+        items = [
+            {"id": 1, "key": "A_Yamato", "main": {"cal": 460, "layout": "3×3"}},
+            {"id": 2, "key": "B_Monaghan", "main": {"cal": 127, "layout": "2×1"}},
+            {"id": 3, "key": "C_Mogami", "main": {"cal": 203, "layout": "5×2"}},
+            {"id": 4, "key": "Z_Unknown", "main": {"cal": 100, "layout": "1×1"}},
+            {"id": 5, "key": "A_Yamato"},  # 没有主炮
+            {"id": 6, "key": "C_Mogami", "main": {"cal": 180, "layout": "5×2"}},  # 口径对不上：不填
+        ]
+        self.assertEqual(ships.match_firing_angles(items, angles), {1: [32, 30], 2: [0, 32], 3: [35, 31]})
+        self.assertEqual(ships.layout_key("1×4 + 2×3"), "1x4+2x3")
+
+    def test_fallback_to_previous(self):
+        import update
+        current = [
+            {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3"}},
+            {"id": 2, "key": "B", "main": {"cal": 406, "layout": "3×3"}},  # 换了主炮：不沿用
+            {"id": 3, "key": "C"},
+        ]
+        old = [
+            {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30]}},
+            {"id": 2, "key": "B", "main": {"cal": 380, "layout": "4×2", "fa": [35, 42]}},
+        ]
+        with tempfile.TemporaryDirectory() as work:
+            self.assertIsNone(update.add_firing_angles(current, old, work, None))  # 浩舰查不到版本：全部沿用上一版
+        self.assertEqual(current[0]["main"]["fa"], [32, 30])
+        self.assertNotIn("fa", current[1]["main"])
+        self.assertNotIn("main", current[2])
+
+    def test_too_few_matches_keeps_previous(self):
+        # 浩舰改了格式、几乎对不上时不用它的数据（防止一次性清空），沿用上一版
+        import update
+        current = [{"id": i, "key": "K%d" % i, "main": {"cal": 100, "layout": "1×1"}} for i in range(10)]
+        current[0] = {"id": 0, "key": "A", "main": {"cal": 460, "layout": "3×3"}}
+        old = [{"id": 0, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30]}}]
+        with tempfile.TemporaryDirectory() as work:
+            os.makedirs(os.path.join(work, "iwarship"))
+            # 本地已有这个版本的文件就不联网；10 艘里只对上 1 艘
+            self.write_iw([{"name": "A", "barrelDiameter": 460, "number": "3x3", "horizSector": [1, 1]}],
+                          os.path.join(work, "iwarship", "iwarship_999999.json"))
+            self.assertIsNone(update.add_firing_angles(current, old, work, 999999))
+        self.assertEqual(current[0]["main"]["fa"], [32, 30])
+
+
 @unittest.skipUnless(os.path.exists(SHIPS_JSON), "没有 public/data/ships.json")
 class DataTest(unittest.TestCase):
     """对照游戏港口 / 浩舰核对过的数值，防止转换逻辑改坏。"""
@@ -238,6 +308,18 @@ class DataTest(unittest.TestCase):
         for s in self.data["ships"]:
             self.assertNotIn("plates", s["armor"], s["key"])
             self.assertFalse([k for k in s if k.startswith("_")], s["key"])
+
+    def test_firing_angles(self):
+        # 主炮前后齐射角（浩舰的值）：大和 32/30、路易斯安那 45/35、黎塞留炮塔全在前面 0/36；有主炮的船几乎都有
+        self.assertEqual(self.by["PJSB018_Yamato_1944"]["main"]["fa"], [32, 30])
+        self.assertEqual(self.by["PASB210_Louisiana"]["main"]["fa"], [45, 35])
+        self.assertEqual(self.by["PFSB108_Richelieu"]["main"]["fa"], [0, 36])
+        with_main = [s for s in self.data["ships"] if s.get("main")]
+        with_fa = [s for s in with_main if "fa" in s["main"]]
+        self.assertGreater(len(with_fa), 0.95 * len(with_main))
+        for s in with_fa:
+            fa = s["main"]["fa"]
+            self.assertTrue(len(fa) == 2 and all(isinstance(x, int) and 0 <= x <= 180 for x in fa), s["key"])
 
     @unittest.skipUnless(os.path.exists(PLATES_JSON), "没有 plates.json")
     def test_plates(self):

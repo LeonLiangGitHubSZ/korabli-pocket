@@ -42,6 +42,8 @@ export interface MainBattery {
   /** 最大射程处的水平散布（m） */
   disp?: number;
   dispF?: Dispersion;
+  /** 前后齐射角（度）：目标偏离船头 / 船尾至少这么多度，主炮才能全部朝它开火。取自浩舰（游戏参数里没有炮塔朝向） */
+  fa?: [number, number];
   shells: Shell[];
 }
 

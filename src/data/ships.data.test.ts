@@ -89,6 +89,16 @@ describe("新增数据", () => {
     expect(findRow(secs, "基本|等级")!.row.get(find("PJSB018_Yamato_1944"))?.v).toBe(10);
   });
 
+  it("主炮前后齐射角（浩舰的值）：大和 32 / 30，黎塞留炮塔都在前面 0 / 36；越小越好", () => {
+    expect(cell("前齐射角 °", "PJSB018_Yamato_1944")?.text).toBe("32");
+    expect(cell("后齐射角 °", "PJSB018_Yamato_1944")?.text).toBe("30");
+    expect(cell("前齐射角 °", "PFSB108_Richelieu")?.v).toBe(0);
+    expect(cell("后齐射角 °", "PFSB108_Richelieu")?.v).toBe(36);
+    expect(rows.find((r) => plainLabel(r) === "前齐射角 °")?.better).toBe("lo");
+    const withMain = ships.ships.filter((s) => s.main);
+    expect(withMain.filter((s) => s.main?.fa).length / withMain.length).toBeGreaterThan(0.95);
+  });
+
   it("总统有弹射起步，红旗有作战指令", () => {
     expect(cell("弹射起步", "PASB520_President")?.text).toBe("推力 ×1.75");
     expect(cell("作战指令（F）", "PRSB530_Krasnoe_Znamya")?.text).toBe("即时攻击反制");

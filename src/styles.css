@@ -32,7 +32,6 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .badge.test { background: rgba(255, 182, 72, .16); color: var(--warn); }
 .test-note { margin: 0 0 8px; color: var(--warn); }
 .tier { font-size: 11px; color: var(--warn); font-weight: 600; }
-.new { font-size: 10px; color: #111; background: var(--warn); border-radius: 6px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
 .empty { text-align: center; color: var(--sub); padding: 28px 10px; }
 .warnbox { background: #2a2112; border: 1px solid #5a4520; color: #ffd391; border-radius: 10px; padding: 10px; font-size: 13px; line-height: 1.6; }
 .link { background: none; border: 0; color: var(--pri); padding: 0 0 0 6px; font-size: 12px; }
@@ -54,10 +53,13 @@ h2 { font-size: 15px; margin: 0 0 10px; }
 .chip.add { background: none; border-style: dashed; color: var(--pri); }
 .chip.more { background: none; color: var(--pri); }
 
-/* 对比表：船名表头单独一张表、吸顶（贴在顶部栏下面），横向滚动跟着下面的表格走；两张表列宽固定才能对齐 */
+/* 对比表：船名表头、底部“移除”栏各是单独一张表，分别吸顶（贴在顶部栏下面）、吸底（贴在标签栏上面），横向滚动跟着中间的表格走；三张表列宽固定才能对齐 */
 .cmp-sticky { position: sticky; top: var(--top-h, 44px); z-index: 5; background: var(--bg); }
 .cmp-head { overflow: hidden; background: var(--card2); border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; }
-.cmp-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
+.cmp-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-top: 0; border-bottom: 0; }
+/* --tabs-h 是底部标签栏的实际高度（含 Home 条），App.tsx 量出来写进去 */
+.cmp-foot-sticky { position: sticky; bottom: var(--tabs-h, 64px); z-index: 5; background: var(--bg); }
+.cmp-foot { overflow: hidden; background: var(--card2); border: 1px solid var(--line); border-radius: 0 0 12px 12px; }
 table.cmp { table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 table.cmp th, table.cmp td { padding: 6px; border-bottom: 1px solid var(--line); text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; vertical-align: top; overflow-wrap: anywhere; white-space: pre-line; }
 table.cmp td.k, table.cmp th.k { position: sticky; left: 0; z-index: 2; background: var(--card); text-align: left; color: var(--sub); font-weight: 400; font-size: 12px; white-space: pre-line; }
@@ -68,6 +70,13 @@ table.cmp th.corner b { display: block; color: var(--pri); font-weight: 600; }
 .th-btn { background: none; border: 0; padding: 0; text-align: right; width: 100%; }
 .th-btn .nm { display: block; font-size: 13px; color: var(--txt); }
 .th-btn .ru { display: block; font-size: 10px; color: var(--sub); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 中间表格最后一行不画底线，由底部栏的上边框接上 */
+table.cmp tbody tr:last-child td { border-bottom: 0; }
+table.cmp tfoot th.k, table.cmp tfoot td { background: var(--card2); border-bottom: 0; vertical-align: middle; }
+.cmp-foot .rm { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--txt); font-size: 12px; }
+.cmp-foot .rm b { flex: none; color: var(--bad); font-size: 16px; font-weight: 400; line-height: 1; }
+.cmp-foot .rm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-foot .rm:active { border-color: var(--bad); }
 table.cmp tr.sec td { background: #122030; color: var(--pri); font-weight: 600; text-align: left; }
 table.cmp tr.sec td span { position: sticky; left: 8px; }
 /* 能排序的属性名：虚线下划线；排好序的那一行整行加底色，属性名下面写方向 */

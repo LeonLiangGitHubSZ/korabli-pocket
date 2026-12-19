@@ -24,7 +24,6 @@ export interface Row {
 
 export interface Section {
   title: string;
-  badge?: string;
   rows: Row[];
 }
 
@@ -84,6 +83,10 @@ function secDisp(s: Ship, f: (d: Dispersion) => string): Cell | null {
   }).filter(Boolean);
   return lines.length ? { text: lines.join("\n") } : null;
 }
+
+/** 齐射角的说明（详情页、对比页脚注共用） */
+export const FA_NOTE =
+  "前齐射角：目标偏离船头至少这么多度，主炮才能全部朝它开火（两翼炮塔只算朝向这一侧的）；后齐射角按船尾算，都是越小越好。数值取自浩舰。";
 
 /** 主炮某弹种的单轮伤害：全部炮管齐射一轮 */
 export const mainSalvo = (s: Ship, type: string) => {
@@ -148,7 +151,6 @@ export function buildSections(maxSlots: number): Section[] {
     },
     {
       title: "装甲 mm",
-      badge: "新增",
       rows: [
         { label: "艏艉甲板", get: (s) => armorCell(s, "deckEnds"), better: "hi" },
         { label: "中段甲板", get: (s) => armorCell(s, "deckMid"), better: "hi" },
@@ -181,6 +183,9 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "装填 s", get: (s) => n(s.main?.reload), better: "lo" },
         { label: "射程 km", get: (s) => n(s.main?.range), better: "hi" },
         { label: "180° 转向 s", get: (s) => n(s.main?.rot180, 1), better: "lo" },
+        // 齐射角越小越好：船头 / 船尾对着目标、只偏开一点就能全部主炮开火
+        { label: "前齐射角 °", get: (s) => n(s.main?.fa?.[0], 0), better: "lo" },
+        { label: "后齐射角 °", get: (s) => n(s.main?.fa?.[1], 0), better: "lo" },
         {
           label: "Sigma",
           get: (s) => (s.main ? { v: s.main.sigma, text: num(s.main.sigma), sub: s.main.sigmaHalf ? `半数落在 ${num(s.main.sigmaHalf * 100, 0)}% 内` : undefined } : null),
