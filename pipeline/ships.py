@@ -844,7 +844,7 @@ def _pair(v):
 # 浩舰“特色”：游戏参数里要找很多散落的字段，主人同意直接用浩舰的（2026-12-30“不好算就拿他们的”）。
 # 每项 {"g": 分区, "n": 短名（对比表用）, "t": 说明（详情页用，可以没有）}；写法照浩舰页面。
 # 不收：360 度转炮（自己算，main.r360）、作战指令（rage）、弹射起步（hull.boost）、替换鱼雷（torp.alt）这几样已经有了；
-# 航母飞机的几项（主人 12-19 没选飞机）；diffSplashArmorCoeff、newDiametr 浩舰页面上不显示、含义不明。
+# 轻型 / 重型船壳（装甲分区更细）；航母飞机的几项（主人 12-19 没选飞机）；diffSplashArmorCoeff、newDiametr 浩舰页面上不显示、含义不明。
 SPECIES_ZH = {"Destroyer": "驱逐", "Cruiser": "巡洋", "Battleship": "战列", "AirCarrier": "航母", "Submarine": "潜艇", "Auxiliary": "辅助舰"}
 
 
@@ -873,13 +873,9 @@ def feat_art(sp) -> list[dict]:
 
 
 def feat_hull(sp) -> list[dict]:
-    """浩舰的轻型 / 重型船壳后面的数是船壳厚度（mm）：120 艘都能在我们的装甲数据里找到这个厚度（2026-12-30 核对）。"""
+    """不收浩舰的轻型 / 重型船壳（后面的数是船壳厚度 mm）：我们的装甲分区写得更细，主人 12-30 说没必要。"""
     sp = sp if isinstance(sp, dict) else {}
     out = []
-    if _is_num(sp.get("lightHullArmor")):
-        out.append(_f("hull", "轻型船壳", "船壳 %s mm，比同级标准薄" % _fnum(sp["lightHullArmor"])))
-    if _is_num(sp.get("heavyHullArmor")):
-        out.append(_f("hull", "重型船壳", "船壳 %s mm，比同级标准厚" % _fnum(sp["heavyHullArmor"])))
     if sp.get("AccessoriesMaintenance") is True:
         out.append(_f("hull", "配件少损坏", "更低的配件损坏概率"))
     return out

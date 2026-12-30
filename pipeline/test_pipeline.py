@@ -270,7 +270,7 @@ class IwarshipTest(unittest.TestCase):
         ex["f_drum"] = {"A": ["最多连续射击2轮，每轮间隔1.6秒，装填32.0秒。"]}
         ex["f_art"] = {"A": [(203, "3x3", [], False, False), (152, "6x2", [], True, True)],
                        "B": [(100, "1x1", ships.feat_art({"disabled": True, "proSS": {"delay": 0.0, "lifetime": 20.0, "radius": 0.3}}), False, True)]}
-        ex["f_hull"] = {"A": [(30000, ships.feat_hull({"heavyHullArmor": 27.0})), (40000, ships.feat_hull({"lightHullArmor": 19.0}))]}
+        ex["f_hull"] = {"A": [(30000, ships.feat_hull({"heavyHullArmor": 27.0})), (40000, ships.feat_hull({"lightHullArmor": 19.0, "AccessoriesMaintenance": True}))]}
         ex["f_torp"] = {"A": [(62.0, 8.0, ships.feat_torp({"useOneShot": True})), (67.0, 12.0, ships.feat_torp({"useOneShot": True, "ignoreClasses": ["Destroyer", "Submarine"]}))]}
         ex["f_sec"] = {"A": [ships.feat_sec([{}, {"CSbulletRicochetAt": [60.0, 75.0]}])]}
         items = [
@@ -280,10 +280,10 @@ class IwarshipTest(unittest.TestCase):
             {"id": 3, "key": "Z", "hull": {"hp": 1}},
         ]
         got = ships.match_features(items, ex)
-        self.assertEqual([f["n"] for f in got[1]], ["连发射击", "二级主炮", "轻型船壳", "副炮跳弹角", "可单发", "深水鱼雷"])
+        self.assertEqual([f["n"] for f in got[1]], ["连发射击", "二级主炮", "配件少损坏", "副炮跳弹角", "可单发", "深水鱼雷"])
         by = {f["n"]: f for f in got[1]}
         self.assertEqual(by["二级主炮"]["t"], "另有一组 152 mm 主炮（6×2），不能常规射击")
-        self.assertEqual(by["轻型船壳"]["t"], "船壳 19 mm，比同级标准薄")  # 按血量挑满级船体
+        self.assertEqual(by["配件少损坏"]["t"], "更低的配件损坏概率")  # 按血量挑满级船体；轻型 / 重型船壳不收
         self.assertEqual(by["可单发"]["t"], "鱼雷可以一发一发地射")  # 默认鱼雷和可换鱼雷都有：只写一次
         self.assertEqual(by["深水鱼雷"]["t"], "打不到驱逐、潜艇（可换鱼雷 Type93）")
         self.assertEqual(by["副炮跳弹角"]["t"], "SAP 60/75°（开始跳弹 / 一定跳弹）")
@@ -300,7 +300,7 @@ class IwarshipTest(unittest.TestCase):
              "sec": {"groups": [{"cal": 127, "mounts": 10, "barrels": 20}]}, "torp": {"speed": 66.0, "range": 10.5, "launchers": 2, "tubes": 5}},
             {"id": 3, "key": "C"},
         ]
-        current_feat_old = {"g": "hull", "n": "轻型船壳", "t": "船壳 25 mm，比同级标准薄"}
+        current_feat_old = {"g": "hull", "n": "配件少损坏", "t": "更低的配件损坏概率"}
         old = [
             {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30], "shells": [{"type": "AP", "mass": 1460, "v": 780, "ia": [6.3, 9.7, 13.9, 18.6]}]},
              "sec": {"fa": [50, 32], "groups": [{"cal": 155, "mounts": 2, "barrels": 6}]}, "torp": {"speed": 62.0, "range": 20.0, "launchers": 3, "tubes": 5, "fa": [55, 50]},
@@ -386,16 +386,16 @@ class DataTest(unittest.TestCase):
             self.assertFalse([k for k in s if k.startswith("_")], s["key"])
 
     def test_features_data(self):
-        # 浩舰特色（2026-12-30 和浩舰页面对过）：阿斯图里亚斯连发射击、丰后轻型船壳 25 mm、汾阳深水鱼雷、纳尼声导雷、三笠 04 二级主炮
+        # 浩舰特色（2026-12-30 和浩舰页面对过）：阿斯图里亚斯连发射击、汾阳深水鱼雷、纳尼声导雷、三笠 04 二级主炮；丰后的轻型船壳不收
         f = lambda key: {x["n"]: x.get("t") for x in self.by[key].get("feat") or []}
         self.assertEqual(f("PSSC107_Asturias"), {"连发射击": "最多连续射击2轮，每轮间隔1.6秒，装填32.0秒"})
-        self.assertEqual(f("PJSB210_Bungo"), {"轻型船壳": "船壳 25 mm，比同级标准薄"})
+        self.assertEqual(f("PJSB210_Bungo"), {})
         self.assertEqual(f("PZSD518_Fen_Yang")["深水鱼雷"], "打不到驱逐、巡洋、潜艇、辅助舰")
         self.assertIn("声导雷", f("PISS508_Nani"))
         self.assertIn("二级主炮", f("PJSB503_Mikasa_04"))
         self.assertEqual(self.by["PRSC310_Petropavlovsk"]["feat"], [])
         self.assertTrue(all("feat" in s for s in self.data["ships"]))
-        self.assertGreater(sum(1 for s in self.data["ships"] if s["feat"]), 250)
+        self.assertGreater(sum(1 for s in self.data["ships"] if s["feat"]), 150)
 
     def test_turn_360(self):
         # 360° 转炮（游戏参数 horizSector 为 [0, 0]）：记炮塔编号。彼得罗巴甫洛夫斯克 3 座全能、莫斯科一座都不能、施里芬 4 号；
