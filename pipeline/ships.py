@@ -39,7 +39,7 @@ DEFAULT_UW_COEFF = 0.333      # 鱼雷防护基准：floodNodes[0][0] 等于它�
 PORT_SHIP_TIME_SCALE = 2.61   # 港口显示转舵时间 = 原始值 × 2 / 2.61（游戏代码常量）
 TICKS_PER_SECOND = 7          # 黑云伤害 = bubbleDamage × 每秒 7 个服务器帧
 SHIP_MODEL_TO_M = 15.0        # 船体模型坐标 1 单位 ≈ 15 米（landaire/wows-toolkit 实测，误差约 ±3%）；水线在 y = 0
-SCHEMA = 5                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
+SCHEMA = 6                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
 DEFAULT_FORSAG_MAX_SPEED = 2.5  # 引擎“起步加力”默认只到 2.5 节（几乎没有效果），比它大才算弹射起步
 
 NATION_ZH = {
@@ -312,6 +312,14 @@ def guns_of(module: dict):
     return [v for k, v in module.items() if k.startswith("HP_") and isinstance(v, dict) and "ammoList" in v]
 
 
+def can_turn_360(gun: dict) -> bool:
+    """炮塔能不能水平转一整圈。游戏参数里能转一整圈的炮塔，horizSector 写成 [0, 0]，
+    转不过去的角度不写在这里，而是用 deadZone 写“不能开火区”（比如彼得罗巴甫洛夫斯克 [[155, -155]]：
+    船尾那 50° 能转过去、但不能开火；也有不写 deadZone 的）。普通炮塔写成 [-150, 150] 这种范围，剩下的角度转不过去。"""
+    hs = gun.get("horizSector")
+    return isinstance(hs, (list, tuple)) and len(hs) == 2 and hs[0] == 0 and hs[1] == 0
+
+
 def dispersion(gun: dict, taper_m: float | None = None):
     """散布公式参数（游戏代码里的算法，landaire/wows-toolkit 核对过）：
     水平半径(m) = h0 + hk × 距离(km)，其中 h0 = 30 × minRadius，hk = 1000 × (idealRadius − minRadius) / idealDistance；
@@ -373,6 +381,7 @@ def artillery_info(art: dict, fc: dict | None, gp: dict):
         "cal": r(g0.get("barrelDiameter", 0) * 1000, 0),
         "layout": " + ".join("%d×%d" % (n, b) for b, n in sorted(layout.items(), reverse=True)),
         "barrels": sum(gun.get("numBarrels", 1) for gun in guns),
+        "r360": sum(1 for gun in guns if can_turn_360(gun)),
         "reload": r(g0.get("shotDelay"), 2),
         "range": r(rng_km, 2),
         "rot180": r(180.0 / rot, 1) if rot else None,

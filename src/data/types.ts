@@ -38,6 +38,8 @@ export interface MainBattery {
   reload: number;
   range: number;
   rot180?: number;
+  /** 能水平转一整圈（360°）的炮塔座数；总座数看 layout */
+  r360?: number;
   sigma: number;
   /** 一半炮弹落在散布圈多大比例的半径以内 */
   sigmaHalf?: number;

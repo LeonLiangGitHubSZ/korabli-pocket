@@ -9,7 +9,7 @@ import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispers
 import { int, num, signed } from "../lib/format";
 import { TONE_TAG, type Tone } from "../lib/tone";
 import { ConsSlot } from "./Consumables";
-import { angText, FA_NOTE, groupDpm, hlText, IA_KMS, IA_NOTE, overmatchCaliber, SEC_FA_NOTE, secDpm, TORP_NOTE } from "./rows";
+import { angText, FA_NOTE, R360_NOTE, turn360Text, groupDpm, hlText, IA_KMS, IA_NOTE, overmatchCaliber, SEC_FA_NOTE, secDpm, TORP_NOTE } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
@@ -277,10 +277,12 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
             ["装填", `${num(s.main.reload)} s`],
             ["射程", `${num(s.main.range)} km`],
             ["180° 转向", s.main.rot180 != null ? `${num(s.main.rot180, 1)} s` : null],
+            ["360° 转炮", turn360Text(s)],
             ["前后齐射角", s.main.fa ? `前 ${s.main.fa[0]}° · 后 ${s.main.fa[1]}°` : null],
             ["最大射程散布", s.main.disp != null ? `${s.main.disp} m` : null],
           ]} />
           {s.main.fa && <p className="muted">{FA_NOTE}</p>}
+          {!!s.main.r360 && <p className="muted">{R360_NOTE}</p>}
           {s.main.dispF ? (
             <>
               <h3>散布</h3>

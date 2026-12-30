@@ -355,6 +355,19 @@ class DataTest(unittest.TestCase):
             self.assertNotIn("plates", s["armor"], s["key"])
             self.assertFalse([k for k in s if k.startswith("_")], s["key"])
 
+    def test_turn_360(self):
+        # 360° 转炮（游戏参数 horizSector 为 [0, 0]）：彼得罗巴甫洛夫斯克 3 座全能、莫斯科一座都不能、施里芬 4 座中 1 座；
+        # 2026-12-30 和浩舰“特色 → 360度转炮”（fullAngleTurret）逐艘对过，861 艘全部一致
+        self.assertEqual(self.by["PRSC310_Petropavlovsk"]["main"]["r360"], 3)
+        self.assertEqual(self.by["PRSC110_Pr_66_Moskva"]["main"]["r360"], 0)
+        self.assertEqual(self.by["PGSB210_Schlieffen"]["main"]["r360"], 1)
+        self.assertTrue(ships.can_turn_360({"horizSector": [0.0, 0.0], "deadZone": [[155.0, -155.0]]}))
+        self.assertFalse(ships.can_turn_360({"horizSector": [-170.0, 170.0], "deadZone": []}))
+        self.assertFalse(ships.can_turn_360({}))
+        with_main = [s for s in self.data["ships"] if s.get("main")]
+        self.assertTrue(all("r360" in s["main"] for s in with_main))
+        self.assertGreater(sum(1 for s in with_main if s["main"]["r360"]), 150)
+
     def test_firing_angles(self):
         # 主炮前后齐射角（浩舰的值）：大和 32/30、路易斯安那 45/35、黎塞留炮塔全在前面 0/36；有主炮的船几乎都有
         self.assertEqual(self.by["PJSB018_Yamato_1944"]["main"]["fa"], [32, 30])

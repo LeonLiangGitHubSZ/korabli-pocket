@@ -72,6 +72,25 @@ export const consKey = (slot: Consumable[]) =>
 /** 主炮布局“3×3”“2×3 + 1×2”里的炮塔数 */
 export const turretCount = (layout: string) => [...layout.matchAll(/(\d+)×\d+/g)].reduce((a, m) => a + Number(m[1]), 0);
 
+/** 360° 转炮：能转一整圈的炮塔 / 总炮塔，比如“全部 3/3”“1/4”“无” */
+export const turn360 = (s: Ship): Cell | null => {
+  if (!s.main || s.main.r360 == null) return null;
+  const k = s.main.r360, t = turretCount(s.main.layout);
+  if (!t) return null;
+  // 先比能转的比例，一样再比座数
+  return { v: k / t, sv: (k / t) * 1000 + k, text: k === 0 ? "无" : k >= t ? `全部 ${k}/${t}` : `${k}/${t}` };
+};
+
+/** 详情页的写法：“全部 3 座都能”“4 座中 1 座能”“不能” */
+export const turn360Text = (s: Ship): string | null => {
+  if (!s.main || s.main.r360 == null) return null;
+  const k = s.main.r360, t = turretCount(s.main.layout);
+  if (!t) return null;
+  return k === 0 ? "不能" : k >= t ? `全部 ${t} 座都能` : `${t} 座中 ${k} 座能`;
+};
+
+export const R360_NOTE = "360° 转炮：炮塔能水平转一整圈，不用从另一侧绕回来；转到被船体挡住的角度时只是不能开火（取自游戏参数）。";
+
 const n = (v: number | undefined, digits = 2): Cell | null => (v == null ? null : { v, text: num(v, digits) });
 
 /** 散布公式按浩舰的写法；表格格子很窄（一屏要放得下 3–4 艘船），水平公式分两行、垂直系数分三行 */
@@ -244,6 +263,7 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "装填 s", get: (s) => n(s.main?.reload), better: "lo" },
         { label: "射程 km", get: (s) => n(s.main?.range), better: "hi" },
         { label: "180° 转向 s", get: (s) => n(s.main?.rot180, 1), better: "lo" },
+        { label: "360° 转炮", get: turn360, better: "hi", sortBy: "按能 360° 转的炮塔占比，一样再比座数" },
         // 齐射角越小越好：船头 / 船尾对着目标、只偏开一点就能全部主炮开火
         { label: "前齐射角 °", get: (s) => n(s.main?.fa?.[0], 0), better: "lo" },
         { label: "后齐射角 °", get: (s) => n(s.main?.fa?.[1], 0), better: "lo" },
