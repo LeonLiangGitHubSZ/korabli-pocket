@@ -207,6 +207,19 @@ const shellRows = (type: string, extra: Row[]): Row[] => [
   ...extra,
 ];
 
+/** 炮弹的初速、弹重（详情页每种炮弹都写了，对比表也能比） */
+const shellBasics = (type: string): Row[] => [
+  { label: `${type} 初速 m/s`, get: (s) => n(shell(s, type)?.v, 0), better: "hi" },
+  { label: `${type} 弹重 kg`, get: (s) => n(shell(s, type)?.mass, 1) },
+];
+
+/** 跳弹角“45–60”：落角（相对装甲法线）超过前一个可能跳弹，超过后一个一定跳弹；越大越不容易跳，按开始跳弹的角度比 */
+const ricRow = (type: string): Row => ({
+  label: `${type} 跳弹角 °`,
+  get: (s) => { const r = shell(s, type)?.ric; return r ? { v: r[0], text: `${num(r[0], 1)}–${num(r[1], 1)}` } : null; },
+  better: "hi",
+});
+
 export function buildSections(maxSlots: number): Section[] {
   return [
     {
@@ -321,9 +334,20 @@ export function buildSections(maxSlots: number): Section[] {
         ...shellRows("HE", [
           { label: "HE 穿深 mm", get: (s) => n(shell(s, "HE")?.pen, 0), better: "hi" },
           { label: "HE 点火 %", get: (s) => n(shell(s, "HE")?.fire, 1), better: "hi" },
+          ...shellBasics("HE"),
         ]),
-        ...shellRows("AP", [{ label: "AP 初速 m/s", get: (s) => n(shell(s, "AP")?.v, 0), better: "hi" }]),
-        ...shellRows("SAP", [{ label: "SAP 穿深 mm", get: (s) => n(shell(s, "SAP")?.pen, 0), better: "hi" }]),
+        ...shellRows("AP", [
+          ...shellBasics("AP"),
+          { label: "AP 引信 s", get: (s) => n(shell(s, "AP")?.fuse, 3) },
+          { label: "AP 引信\n触发 mm", get: (s) => n(shell(s, "AP")?.fuseTh, 0) },
+          { label: "AP 转正角 °", get: (s) => n(shell(s, "AP")?.norm, 1), better: "hi" },
+          ricRow("AP"),
+        ]),
+        ...shellRows("SAP", [
+          { label: "SAP 穿深 mm", get: (s) => n(shell(s, "SAP")?.pen, 0), better: "hi" },
+          ...shellBasics("SAP"),
+          ricRow("SAP"),
+        ]),
       ],
     },
     {

@@ -332,3 +332,20 @@ details.plates summary { cursor: pointer; color: var(--tone); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) {
   .scene *, .radar * { animation: none !important; }
 }
+
+/* 对比表显示哪些属性（RowChooser）：分区前面是开关，点分区名展开逐项勾选 */
+.chooser-note { margin: 0 0 8px; }
+.chooser-sec { border-left: 3px solid var(--tone); border-radius: 10px; background: rgba(var(--tone-rgb), .06); margin-bottom: 8px; }
+.chooser-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+.chooser-name { flex: 1; display: flex; align-items: baseline; gap: 8px; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 6px 0; min-width: 0; }
+.chooser-name b { color: var(--tone); font-size: 15px; }
+.chooser-name .chev { margin-left: auto; font-size: 12px; color: var(--sub); white-space: nowrap; }
+.chooser-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 2px 10px; padding: 0 10px 10px 12px; }
+.chooser-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: 14px; }
+.chooser-row input { width: 18px; height: 18px; accent-color: var(--tone); flex: none; }
+.switch { position: relative; width: 44px; height: 26px; flex: none; }
+.switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+.switch span { position: absolute; inset: 0; border-radius: 13px; background: rgba(255, 255, 255, .16); transition: background .2s; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #e6eef7; transition: transform .2s; }
+.switch input:checked + span { background: var(--tone, #3ea6ff); }
+.switch input:checked + span::after { transform: translateX(18px); }

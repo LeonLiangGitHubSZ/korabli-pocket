@@ -98,6 +98,15 @@ describe("新增数据", () => {
     expect(sortShips(trio, findRow(secs, "主炮|360° 转炮")!.row, "desc").map((s) => s.zh)).toEqual(["彼得罗巴甫洛夫斯克", "施里芬", "莫斯科"]);
   });
 
+  it("炮弹参数也在对比表里：大和 AP 引信 0.033 s / 77 mm、转正 6°、跳弹 45–60°，HE 弹重 1360 kg", () => {
+    expect(cell("AP 引信 s", "PJSB018_Yamato_1944")).toMatchObject({ v: 0.033 });
+    expect(cell("AP 引信触发 mm", "PJSB018_Yamato_1944")?.v).toBe(77);
+    expect(cell("AP 转正角 °", "PJSB018_Yamato_1944")?.v).toBe(6);
+    expect(cell("AP 跳弹角 °", "PJSB018_Yamato_1944")).toMatchObject({ v: 45, text: "45–60" });
+    expect(cell("HE 弹重 kg", "PJSB018_Yamato_1944")?.v).toBe(1360);
+    expect(cell("HE 初速 m/s", "PJSB018_Yamato_1944")?.v).toBe(805);
+  });
+
   it("特色：360° 转炮放最前，再接浩舰的特色；按项数排序", () => {
     expect(cell("特色", "PRSC310_Petropavlovsk")).toMatchObject({ sv: 1, text: "360° 转炮" });
     expect(cell("特色", "PSSC107_Asturias")).toMatchObject({ sv: 1, text: "连发射击" });

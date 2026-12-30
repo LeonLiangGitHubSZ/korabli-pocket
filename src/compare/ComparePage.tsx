@@ -8,7 +8,8 @@ import type { Ship } from "../data/types";
 import { load, save } from "../lib/storage";
 import { CompareTable, type ActiveSort } from "./CompareTable";
 import { Picker } from "./Picker";
-import { buildSections, FA_NOTE, FEAT_NOTE, R360_NOTE, findRow, plainLabel, SEC_FA_NOTE, sortHow, sortShips, sortValue, TORP_NOTE, type Section, type SortDir } from "./rows";
+import { buildSections, FA_NOTE, FEAT_NOTE, R360_NOTE, findRow, plainLabel, rowKey, SEC_FA_NOTE, sortHow, sortShips, sortValue, TORP_NOTE, type Section, type SortDir } from "./rows";
+import { RowChooser } from "./RowChooser";
 import { ShipDetail } from "./ShipDetail";
 import { ShipName } from "../components/ShipName";
 
@@ -43,6 +44,13 @@ export function ComparePage({ store }: { store: ShipStore }) {
   const [groupSheet, setGroupSheet] = useState(false);
   const [sort, setSort] = useState<Sort | null>(() => load<Sort | null>("cmpSort", null));
   const [chipsOpen, setChipsOpen] = useState(false);
+  // 对比表隐藏了哪些行（rowKey）；存“隐藏的”，以后新加的行默认显示
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set(load<string[]>("cmpHidden", [])));
+  const [chooser, setChooser] = useState(false);
+  const updateHidden = (h: Set<string>) => {
+    setHidden(h);
+    save("cmpHidden", h.size ? [...h] : undefined);
+  };
 
   const update = (ids: number[]) => {
     setPicked(ids);
@@ -74,9 +82,16 @@ export function ComparePage({ store }: { store: ShipStore }) {
   const chips = useMemo(() => picked.map((id) => store.byId.get(id)).filter((s): s is Ship => !!s), [picked, store]);
   const tablePicked = useDeferredValue(picked);
   const tableSort = useDeferredValue(sort);
-  const stale = tablePicked !== picked || tableSort !== sort;
+  const tableHidden = useDeferredValue(hidden);
+  const stale = tablePicked !== picked || tableSort !== sort || tableHidden !== hidden;
   const ships = useMemo(() => tablePicked.map((id) => store.byId.get(id)).filter((s): s is Ship => !!s), [tablePicked, store]);
-  const sections = useMemo(() => buildSections(Math.max(0, ...ships.map((s) => s.cons.length))), [ships]);
+  const allSections = useMemo(() => buildSections(Math.max(0, ...ships.map((s) => s.cons.length))), [ships]);
+  const sections = useMemo(
+    () => allSections.map((sec) => ({ ...sec, rows: sec.rows.filter((r) => !tableHidden.has(rowKey(sec, r))) })),
+    [allSections, tableHidden],
+  );
+  // 设置面板列出全部行：消耗品槽位按全部船里最多的算
+  const chooserSections = useMemo(() => buildSections(Math.max(0, ...store.ships.map((s) => s.cons.length))), [store]);
   // 选的船都没有这项数值（比如都没有 SAP，这一行不显示）时，不按它排
   const active = useMemo((): ActiveSort | null => {
     const found = tableSort ? findRow(sections, tableSort.key) : undefined;
@@ -114,6 +129,7 @@ export function ComparePage({ store }: { store: ShipStore }) {
           <button className="ghost sm" onClick={() => setGroupSheet(true)}>★ 收藏组{groups.length ? `（${groups.length}）` : ""}</button>
           {chips.length > 0 && <button className="ghost sm" onClick={saveGroup}>收藏当前组合</button>}
           {chips.length > 0 && <button className="ghost sm" onClick={() => update([])}>清空</button>}
+          <button className="ghost sm" onClick={() => setChooser(true)}>☰ 显示哪些属性{hidden.size ? `（已隐藏 ${hidden.size}）` : ""}</button>
         </div>
         {active && (
           <p className="sort-note">
@@ -121,7 +137,7 @@ export function ComparePage({ store }: { store: ShipStore }) {
             <button className="link" onClick={() => setSort(null)}>恢复原顺序</button>
           </p>
         )}
-        <p className="muted hint">表格可左右滑动；点左边的属性名排序，再点一次反过来（文字类的按固定规律排）；绿色 = 同一行里最好的数值；点船名看完整装甲和消耗品；表格最下面一栏（吸在底部）点 × 移除这艘船。</p>
+        <p className="muted hint">表格可左右滑动；点左边的属性名排序，再点一次反过来（文字类的按固定规律排）；绿色 = 同一行里最好的数值；点船名看这艘船的全部信息；“显示哪些属性”可以挑对比表显示哪些行；表格最下面一栏（吸在底部）点 × 移除这艘船。</p>
       </section>
 
       {ships.length ? (
@@ -142,6 +158,7 @@ export function ComparePage({ store }: { store: ShipStore }) {
           onClose={() => setPicker(false)}
         />
       )}
+      {chooser && <RowChooser sections={chooserSections} hidden={hidden} onChange={updateHidden} onClose={() => setChooser(false)} />}
       {detail && <ShipDetail ship={detail} onClose={() => setDetail(null)} />}
       {groupSheet && (
         <Sheet title="收藏组" onClose={() => setGroupSheet(false)}>
