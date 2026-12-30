@@ -38,8 +38,8 @@ export interface MainBattery {
   reload: number;
   range: number;
   rot180?: number;
-  /** 能水平转一整圈（360°）的炮塔座数；总座数看 layout */
-  r360?: number;
+  /** 能水平转一整圈（360°）的炮塔编号（从船头往船尾数）；空数组 = 一座都不能。总座数看 layout */
+  r360?: number[];
   sigma: number;
   /** 一半炮弹落在散布圈多大比例的半径以内 */
   sigmaHalf?: number;
@@ -176,6 +176,13 @@ export interface Rage {
   progress?: string[];
 }
 
+/** 特色（取自浩舰“特色”）：g 分区、n 短名（对比表用）、t 说明 */
+export interface Feature {
+  g: "main" | "sec" | "torp" | "hull";
+  n: string;
+  t?: string;
+}
+
 export interface Ship {
   id: number;
   idx: string;
@@ -199,6 +206,8 @@ export interface Ship {
   aa?: AA;
   cons: Consumable[][];
   rage?: Rage;
+  /** 浩舰的特色；空数组 = 浩舰有这艘船但没有特色，没有这个键 = 没取到 */
+  feat?: Feature[];
 }
 
 export interface ShipData {

@@ -143,6 +143,7 @@ table.cmp tr.sorted td.k { background-color: #16314c; color: var(--pri-hi); box-
 .sort-note { margin: 8px 0 0; font-size: 12px; color: #a9c3dc; line-height: 1.6; }
 /* 这一行最好的值：绿字 + 淡绿底（用 background-image 叠在斑马纹、排序底色上面） */
 table.cmp td.best { color: var(--good); font-weight: 700; background-image: linear-gradient(rgba(60, 207, 145, .14), rgba(60, 207, 145, .14)); text-shadow: 0 0 10px rgba(60, 207, 145, .35); }
+.feat-t { display: block; font-size: 12px; color: var(--sub); margin-top: 2px; line-height: 1.45; }
 td .sm, .cons .sm { font-size: 10px; color: var(--sub); display: block; font-weight: 400; text-shadow: none; }
 td.cons-cell { text-align: left; font-size: 12px; }
 .cons + .cons { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }

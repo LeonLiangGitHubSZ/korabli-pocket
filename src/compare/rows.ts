@@ -1,5 +1,5 @@
 // 对比表的行定义：每行一个取值函数，better 表示数值越大（hi）还是越小（lo）越好
-import type { ArmorKey, Consumable, Dispersion, HitLocation, SecondaryGroup, Shell, Ship } from "../data/types";
+import type { ArmorKey, Consumable, Dispersion, Feature, HitLocation, SecondaryGroup, Shell, Ship } from "../data/types";
 import { ellipse, formulaText, ratioParts } from "../lib/dispersion";
 import { num, signed, tierLabel } from "../lib/format";
 import type { Tone } from "../lib/tone";
@@ -72,22 +72,42 @@ export const consKey = (slot: Consumable[]) =>
 /** 主炮布局“3×3”“2×3 + 1×2”里的炮塔数 */
 export const turretCount = (layout: string) => [...layout.matchAll(/(\d+)×\d+/g)].reduce((a, m) => a + Number(m[1]), 0);
 
-/** 360° 转炮：能转一整圈的炮塔 / 总炮塔，比如“全部 3/3”“1/4”“无” */
+/** 炮塔编号写法：“2、3 号” */
+export const turretNos = (nos: number[]) => `${nos.join("、")} 号`;
+
+/** 360° 转炮：能转一整圈的炮塔 / 总炮塔，比如“全部 3/3”“1/4（4 号）”“无” */
 export const turn360 = (s: Ship): Cell | null => {
-  if (!s.main || s.main.r360 == null) return null;
-  const k = s.main.r360, t = turretCount(s.main.layout);
+  if (!s.main || !Array.isArray(s.main.r360)) return null;
+  const nos = s.main.r360, k = nos.length, t = turretCount(s.main.layout);
   if (!t) return null;
   // 先比能转的比例，一样再比座数
-  return { v: k / t, sv: (k / t) * 1000 + k, text: k === 0 ? "无" : k >= t ? `全部 ${k}/${t}` : `${k}/${t}` };
+  return {
+    v: k / t, sv: (k / t) * 1000 + k,
+    text: k === 0 ? "无" : k >= t ? `全部 ${k}/${t}` : `${k}/${t}`,
+    sub: k > 0 && k < t ? turretNos(nos) : undefined,
+  };
 };
 
 /** 详情页的写法：“全部 3 座都能”“4 座中 1 座能”“不能” */
 export const turn360Text = (s: Ship): string | null => {
-  if (!s.main || s.main.r360 == null) return null;
-  const k = s.main.r360, t = turretCount(s.main.layout);
+  if (!s.main || !Array.isArray(s.main.r360)) return null;
+  const nos = s.main.r360, k = nos.length, t = turretCount(s.main.layout);
   if (!t) return null;
-  return k === 0 ? "不能" : k >= t ? `全部 ${t} 座都能` : `${t} 座中 ${k} 座能`;
+  return k === 0 ? "不能" : k >= t ? (t === 1 ? "能（只有 1 座主炮）" : `全部 ${t} 座都能`) : `${t} 座中 ${k} 座能（${turretNos(nos)}）`;
 };
+
+export const FEAT_GROUP: Record<Feature["g"], string> = { main: "主炮", sec: "副炮", torp: "鱼雷", hull: "船体" };
+
+/** 特色：360° 转炮（自己算的）放最前，后面是浩舰的特色 */
+export const features = (s: Ship): Feature[] | null => {
+  if (!s.feat && !Array.isArray(s.main?.r360)) return null;
+  const out: Feature[] = [];
+  const t360 = turn360Text(s);
+  if (s.main?.r360?.length && t360) out.push({ g: "main", n: "360° 转炮", t: t360 });
+  return [...out, ...(s.feat ?? [])];
+};
+
+export const FEAT_NOTE = "特色取自浩舰（360° 转炮按游戏参数算，和浩舰一致）。";
 
 export const R360_NOTE = "360° 转炮：炮塔能水平转一整圈，不用从另一侧绕回来；转到被船体挡住的角度时只是不能开火（取自游戏参数）。";
 
@@ -197,6 +217,11 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "类型", get: (s) => ({ sv: typeRank(s), text: s.typeZh }), order: TYPE_ORDER },
         { label: "国家", get: (s) => ({ sv: s.nationZh, text: s.nationZh }), order: "按国家名的拼音（和选船面板的国家顺序一样）" },
         { label: "类别", get: (s) => ({ sv: groupRank(s), text: s.groupZh }), order: GROUP_ORDER },
+        {
+          label: "特色",
+          get: (s) => { const f = features(s); return f ? { sv: f.length, text: f.length ? f.map((x) => x.n).join("\n") : "无" } : null; },
+          sortBy: "按特色的项数",
+        },
       ],
     },
     {

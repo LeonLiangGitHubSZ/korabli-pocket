@@ -265,6 +265,32 @@ class IwarshipTest(unittest.TestCase):
             (5, 0): [12.0, 20, 30, 41],
         })
 
+    def test_features(self):
+        ex = {k: {} for k in ("f_art", "f_hull", "f_torp", "f_sec", "f_drum")}
+        ex["f_drum"] = {"A": ["最多连续射击2轮，每轮间隔1.6秒，装填32.0秒。"]}
+        ex["f_art"] = {"A": [(203, "3x3", [], False, False), (152, "6x2", [], True, True)],
+                       "B": [(100, "1x1", ships.feat_art({"disabled": True, "proSS": {"delay": 0.0, "lifetime": 20.0, "radius": 0.3}}), False, True)]}
+        ex["f_hull"] = {"A": [(30000, ships.feat_hull({"heavyHullArmor": 27.0})), (40000, ships.feat_hull({"lightHullArmor": 19.0}))]}
+        ex["f_torp"] = {"A": [(62.0, 8.0, ships.feat_torp({"useOneShot": True})), (67.0, 12.0, ships.feat_torp({"useOneShot": True, "ignoreClasses": ["Destroyer", "Submarine"]}))]}
+        ex["f_sec"] = {"A": [ships.feat_sec([{}, {"CSbulletRicochetAt": [60.0, 75.0]}])]}
+        items = [
+            {"id": 1, "key": "A", "hull": {"hp": 40000}, "main": {"cal": 203, "layout": "3×3"}, "sec": {"groups": []},
+             "torp": {"speed": 62.0, "range": 8.0, "alt": [{"name": "Type93", "speed": 67.0, "range": 12.0}]}},
+            {"id": 2, "key": "B", "hull": {"hp": 1}, "main": {"cal": 100, "layout": "1×1"}},
+            {"id": 3, "key": "Z", "hull": {"hp": 1}},
+        ]
+        got = ships.match_features(items, ex)
+        self.assertEqual([f["n"] for f in got[1]], ["连发射击", "二级主炮", "轻型船壳", "副炮跳弹角", "可单发", "深水鱼雷"])
+        by = {f["n"]: f for f in got[1]}
+        self.assertEqual(by["二级主炮"]["t"], "另有一组 152 mm 主炮（6×2），不能常规射击")
+        self.assertEqual(by["轻型船壳"]["t"], "船壳 19 mm，比同级标准薄")  # 按血量挑满级船体
+        self.assertEqual(by["可单发"]["t"], "鱼雷可以一发一发地射")  # 默认鱼雷和可换鱼雷都有：只写一次
+        self.assertEqual(by["深水鱼雷"]["t"], "打不到驱逐、潜艇（可换鱼雷 Type93）")
+        self.assertEqual(by["副炮跳弹角"]["t"], "SAP 60/75°（开始跳弹 / 一定跳弹）")
+        self.assertEqual([f["n"] for f in got[2]], ["无常规射击", "烟雾弹"])
+        self.assertEqual(got[2][1]["t"], "持续 20 秒，延迟 0 秒，半径 0.3 公里")
+        self.assertNotIn(3, got)  # 浩舰没有这艘船：不给（沿用上一版）
+
     def test_fallback_to_previous(self):
         import update
         current = [
@@ -274,9 +300,11 @@ class IwarshipTest(unittest.TestCase):
              "sec": {"groups": [{"cal": 127, "mounts": 10, "barrels": 20}]}, "torp": {"speed": 66.0, "range": 10.5, "launchers": 2, "tubes": 5}},
             {"id": 3, "key": "C"},
         ]
+        current_feat_old = {"g": "hull", "n": "轻型船壳", "t": "船壳 25 mm，比同级标准薄"}
         old = [
             {"id": 1, "key": "A", "main": {"cal": 460, "layout": "3×3", "fa": [32, 30], "shells": [{"type": "AP", "mass": 1460, "v": 780, "ia": [6.3, 9.7, 13.9, 18.6]}]},
-             "sec": {"fa": [50, 32], "groups": [{"cal": 155, "mounts": 2, "barrels": 6}]}, "torp": {"speed": 62.0, "range": 20.0, "launchers": 3, "tubes": 5, "fa": [55, 50]}},
+             "sec": {"fa": [50, 32], "groups": [{"cal": 155, "mounts": 2, "barrels": 6}]}, "torp": {"speed": 62.0, "range": 20.0, "launchers": 3, "tubes": 5, "fa": [55, 50]},
+             "feat": [current_feat_old]},
             {"id": 2, "key": "B", "main": {"cal": 380, "layout": "4×2", "fa": [35, 42], "shells": [{"type": "AP", "mass": 1220, "v": 830, "ia": [1, 2, 3, 4]}]},
              "sec": {"fa": [54, 44], "groups": [{"cal": 150, "mounts": 6, "barrels": 12}]}, "torp": {"speed": 66.0, "range": 10.5, "launchers": 2, "tubes": 4, "fa": [30, 30]}},
         ]
@@ -288,6 +316,8 @@ class IwarshipTest(unittest.TestCase):
         self.assertFalse({"fa"} & (set(b["main"]) | set(b["sec"]) | set(b["torp"])))
         self.assertNotIn("ia", b["main"]["shells"][0])
         self.assertNotIn("main", current[2])
+        self.assertEqual(a["feat"], [current_feat_old])  # 特色整份沿用
+        self.assertNotIn("feat", b)
 
     def test_too_few_matches_keeps_previous(self):
         # 浩舰改了格式、几乎对不上时不用它的数据（防止一次性清空），沿用上一版
@@ -355,18 +385,32 @@ class DataTest(unittest.TestCase):
             self.assertNotIn("plates", s["armor"], s["key"])
             self.assertFalse([k for k in s if k.startswith("_")], s["key"])
 
+    def test_features_data(self):
+        # 浩舰特色（2026-12-30 和浩舰页面对过）：阿斯图里亚斯连发射击、丰后轻型船壳 25 mm、汾阳深水鱼雷、纳尼声导雷、三笠 04 二级主炮
+        f = lambda key: {x["n"]: x.get("t") for x in self.by[key].get("feat") or []}
+        self.assertEqual(f("PSSC107_Asturias"), {"连发射击": "最多连续射击2轮，每轮间隔1.6秒，装填32.0秒"})
+        self.assertEqual(f("PJSB210_Bungo"), {"轻型船壳": "船壳 25 mm，比同级标准薄"})
+        self.assertEqual(f("PZSD518_Fen_Yang")["深水鱼雷"], "打不到驱逐、巡洋、潜艇、辅助舰")
+        self.assertIn("声导雷", f("PISS508_Nani"))
+        self.assertIn("二级主炮", f("PJSB503_Mikasa_04"))
+        self.assertEqual(self.by["PRSC310_Petropavlovsk"]["feat"], [])
+        self.assertTrue(all("feat" in s for s in self.data["ships"]))
+        self.assertGreater(sum(1 for s in self.data["ships"] if s["feat"]), 250)
+
     def test_turn_360(self):
-        # 360° 转炮（游戏参数 horizSector 为 [0, 0]）：彼得罗巴甫洛夫斯克 3 座全能、莫斯科一座都不能、施里芬 4 座中 1 座；
+        # 360° 转炮（游戏参数 horizSector 为 [0, 0]）：记炮塔编号。彼得罗巴甫洛夫斯克 3 座全能、莫斯科一座都不能、施里芬 4 号；
         # 2026-12-30 和浩舰“特色 → 360度转炮”（fullAngleTurret）逐艘对过，861 艘全部一致
-        self.assertEqual(self.by["PRSC310_Petropavlovsk"]["main"]["r360"], 3)
-        self.assertEqual(self.by["PRSC110_Pr_66_Moskva"]["main"]["r360"], 0)
-        self.assertEqual(self.by["PGSB210_Schlieffen"]["main"]["r360"], 1)
+        self.assertEqual(self.by["PRSC310_Petropavlovsk"]["main"]["r360"], [1, 2, 3])
+        self.assertEqual(self.by["PRSC110_Pr_66_Moskva"]["main"]["r360"], [])
+        self.assertEqual(self.by["PGSB210_Schlieffen"]["main"]["r360"], [4])
         self.assertTrue(ships.can_turn_360({"horizSector": [0.0, 0.0], "deadZone": [[155.0, -155.0]]}))
         self.assertFalse(ships.can_turn_360({"horizSector": [-170.0, 170.0], "deadZone": []}))
         self.assertFalse(ships.can_turn_360({}))
         with_main = [s for s in self.data["ships"] if s.get("main")]
         self.assertTrue(all("r360" in s["main"] for s in with_main))
         self.assertGreater(sum(1 for s in with_main if s["main"]["r360"]), 150)
+        self.assertEqual(ships.turn_360_numbers({"HP_AGM_2": {"ammoList": [], "horizSector": [0, 0]}, "HP_AGM_10": {"ammoList": [], "horizSector": [0, 0]},
+                                                 "HP_AGM_1": {"ammoList": [], "horizSector": [-150, 150]}, "HP_X": {"horizSector": [0, 0]}}), [2, 10])
 
     def test_firing_angles(self):
         # 主炮前后齐射角（浩舰的值）：大和 32/30、路易斯安那 45/35、黎塞留炮塔全在前面 0/36；有主炮的船几乎都有

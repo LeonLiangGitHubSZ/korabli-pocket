@@ -320,6 +320,19 @@ def can_turn_360(gun: dict) -> bool:
     return isinstance(hs, (list, tuple)) and len(hs) == 2 and hs[0] == 0 and hs[1] == 0
 
 
+def turn_360_numbers(art: dict) -> list[int]:
+    """能 360° 转的炮塔编号（从船头往船尾数，就是挂点名 HP_xGM_N 的 N；207 艘有 360° 炮塔的船都核对过顺序）。
+    和浩舰“特色 → 360度转炮(2,3,1)”的编号逐艘对过，861 艘全部一致。"""
+    out = []
+    names = sorted((k for k, v in art.items() if k.startswith("HP_") and isinstance(v, dict) and "ammoList" in v),
+                   key=lambda k: (int(m.group(1)) if (m := re.search(r"(\d+)$", k)) else 0, k))
+    for i, k in enumerate(names):
+        if can_turn_360(art[k]):
+            m = re.search(r"(\d+)$", k)
+            out.append(int(m.group(1)) if m else i + 1)
+    return sorted(out)
+
+
 def dispersion(gun: dict, taper_m: float | None = None):
     """散布公式参数（游戏代码里的算法，landaire/wows-toolkit 核对过）：
     水平半径(m) = h0 + hk × 距离(km)，其中 h0 = 30 × minRadius，hk = 1000 × (idealRadius − minRadius) / idealDistance；
@@ -381,7 +394,7 @@ def artillery_info(art: dict, fc: dict | None, gp: dict):
         "cal": r(g0.get("barrelDiameter", 0) * 1000, 0),
         "layout": " + ".join("%d×%d" % (n, b) for b, n in sorted(layout.items(), reverse=True)),
         "barrels": sum(gun.get("numBarrels", 1) for gun in guns),
-        "r360": sum(1 for gun in guns if can_turn_360(gun)),
+        "r360": turn_360_numbers(art),
         "reload": r(g0.get("shotDelay"), 2),
         "range": r(rng_km, 2),
         "rot180": r(180.0 / rot, 1) if rot else None,
@@ -828,6 +841,132 @@ def _pair(v):
     return None
 
 
+# 浩舰“特色”：游戏参数里要找很多散落的字段，主人同意直接用浩舰的（2026-12-30“不好算就拿他们的”）。
+# 每项 {"g": 分区, "n": 短名（对比表用）, "t": 说明（详情页用，可以没有）}；写法照浩舰页面。
+# 不收：360 度转炮（自己算，main.r360）、作战指令（rage）、弹射起步（hull.boost）、替换鱼雷（torp.alt）这几样已经有了；
+# 航母飞机的几项（主人 12-19 没选飞机）；diffSplashArmorCoeff、newDiametr 浩舰页面上不显示、含义不明。
+SPECIES_ZH = {"Destroyer": "驱逐", "Cruiser": "巡洋", "Battleship": "战列", "AirCarrier": "航母", "Submarine": "潜艇", "Auxiliary": "辅助舰"}
+
+
+def _f(g, n, t=None):
+    return {"g": g, "n": n, "t": t} if t else {"g": g, "n": n}
+
+
+def _fnum(v):
+    return ("%g" % v) if _is_num(v) else None
+
+
+def feat_art(sp) -> list[dict]:
+    sp = sp if isinstance(sp, dict) else {}
+    out = []
+    if sp.get("disabled") is True:
+        out.append(_f("main", "无常规射击", "禁用常规射击模式（主炮不能用常规方式开火）"))
+    ss = sp.get("proSS")
+    if isinstance(ss, dict) and _is_num(ss.get("lifetime")):
+        t = "持续 %s 秒" % _fnum(ss["lifetime"])
+        if _is_num(ss.get("delay")) and abs(ss["delay"] - 2.7) > 1e-6:
+            t += "，延迟 %s 秒" % _fnum(ss["delay"])
+        if _is_num(ss.get("radius")):
+            t += "，半径 %s 公里" % _fnum(ss["radius"])
+        out.append(_f("main", "烟雾弹", t))
+    return out
+
+
+def feat_hull(sp) -> list[dict]:
+    """浩舰的轻型 / 重型船壳后面的数是船壳厚度（mm）：120 艘都能在我们的装甲数据里找到这个厚度（2026-12-30 核对）。"""
+    sp = sp if isinstance(sp, dict) else {}
+    out = []
+    if _is_num(sp.get("lightHullArmor")):
+        out.append(_f("hull", "轻型船壳", "船壳 %s mm，比同级标准薄" % _fnum(sp["lightHullArmor"])))
+    if _is_num(sp.get("heavyHullArmor")):
+        out.append(_f("hull", "重型船壳", "船壳 %s mm，比同级标准厚" % _fnum(sp["heavyHullArmor"])))
+    if sp.get("AccessoriesMaintenance") is True:
+        out.append(_f("hull", "配件少损坏", "更低的配件损坏概率"))
+    return out
+
+
+def feat_torp(sp) -> list[dict]:
+    sp = sp if isinstance(sp, dict) else {}
+    out = []
+    if sp.get("useOneShot") is True:
+        out.append(_f("torp", "可单发", "鱼雷可以一发一发地射"))
+    if sp.get("subTorpedoType") == 1:
+        out.append(_f("torp", "声导雷", "潜艇的声呐引导鱼雷"))
+    ign = sp.get("ignoreClasses")
+    if isinstance(ign, list) and ign:
+        out.append(_f("torp", "深水鱼雷", "打不到" + "、".join(SPECIES_ZH.get(c, str(c)) for c in ign)))
+    drop = sp.get("dropTargetAtDistance")
+    if isinstance(drop, dict) and drop:
+        parts = []
+        for c in ("Destroyer", "Cruiser", "Battleship", "AirCarrier", "Submarine"):
+            v = drop.get(c)
+            v = v.get("0") if isinstance(v, dict) else None
+            if isinstance(v, str):
+                parts.append("%s %s" % (SPECIES_ZH[c], v))
+        out.append(_f("torp", "特殊脱锁", "离目标这么近时声导雷不再追踪（括号里是和同级标准的差）：" + "，".join(parts) if parts else None))
+    return out
+
+
+def feat_sec(sp) -> list[dict]:
+    out, seen = [], set()
+    for x in sp if isinstance(sp, list) else []:
+        for key, name in (("CSbulletRicochetAt", "SAP"), ("APbulletRicochetAt", "AP")):
+            v = x.get(key) if isinstance(x, dict) else None
+            if isinstance(v, list) and len(v) == 2 and all(_is_num(a) for a in v):
+                seen.add("%s %s/%s°" % (name, _fnum(v[0]), _fnum(v[1])))
+    if seen:
+        out.append(_f("sec", "副炮跳弹角", "、".join(sorted(seen)) + "（开始跳弹 / 一定跳弹）"))
+    return out
+
+
+def match_features(items: list[dict], ex: dict) -> dict[int, list[dict]]:
+    """浩舰特色：{船 ID: [特色]}。主炮按口径 + 布局、船体按血量挑我们用的那一行；鱼雷按航速 + 射程分默认和可换的；
+    连发射击来自浩舰的“特殊”表。浩舰有这艘船、但一项都没有时给空列表（和“没取到”区分开）。"""
+    out = {}
+    for s in items:
+        key = s.get("key")
+        if not any(key in ex[k] for k in ("f_art", "f_hull", "f_torp", "f_sec", "f_drum")):
+            continue
+        feats: list[dict] = []
+        for drum in ex["f_drum"].get(key, [])[:1]:
+            feats.append(_f("main", "连发射击", drum.rstrip("。")))
+        m = s.get("main")
+        art_rows = ex["f_art"].get(key, [])
+        if m:
+            rows = [x for x in art_rows if not x[3] and abs(x[0] - (m.get("cal") or 0)) <= 1]
+            rows = [x for x in rows if x[1] == layout_key(m.get("layout"))] or rows
+            feats += rows[0][2] if rows else []
+        # 二级主炮：另一组口径小一些、按主炮方式操作的炮（三笠 04、先军等），浩舰单独一行
+        for x in art_rows:
+            if x[3]:
+                feats.append(_f("main", "二级主炮", "另有一组 %s mm 主炮（%s）%s" % (
+                    _fnum(x[0]), x[1].replace("x", "×").replace("+", " + "), "，不能常规射击" if x[4] else "")))
+                break
+        hp = (s.get("hull") or {}).get("hp")
+        rows = [x for x in ex["f_hull"].get(key, []) if hp and abs(x[0] - hp) < 1]
+        feats += rows[0][1] if rows else []
+        sec_rows = ex["f_sec"].get(key, [])
+        if s.get("sec") and sec_rows:
+            feats += sec_rows[0]
+        t = s.get("torp")
+        if t:
+            opts = [(None, t)] + [(a.get("name"), a) for a in t.get("alt") or []]
+            seen = set()  # 同一项特色默认鱼雷和可换鱼雷都有时只写一次（写在默认鱼雷上）
+            for name, o in opts:
+                rows = [x for x in ex["f_torp"].get(key, [])
+                        if abs(x[0] - (o.get("speed") or 0)) < 0.6 and abs(x[1] - (o.get("range") or 0)) < 0.06]
+                for f in rows[0][2] if rows else []:
+                    if f["n"] in seen:
+                        continue
+                    seen.add(f["n"])
+                    f = dict(f)
+                    if name:
+                        f["t"] = ("%s（可换鱼雷 %s）" % (f["t"], name)) if f.get("t") else "可换鱼雷 %s" % name
+                    feats.append(f)
+        out[s["id"]] = feats
+    return out
+
+
 def iwarship_extra(path: str) -> dict[str, dict[str, list[tuple]]]:
     """浩舰舰船详情里要用的几样，按船 key 分好（有几种配置的船有几行）：
     art   主炮：(口径 mm, 布局, [前齐射角, 后齐射角])
@@ -844,16 +983,30 @@ def iwarship_extra(path: str) -> dict[str, dict[str, list[tuple]]]:
             v = json.loads(v)
         return [x for x in v if isinstance(x, dict) and isinstance(x.get("name"), str)] if isinstance(v, list) else []
 
-    out = {k: defaultdict(list) for k in ("art", "sec", "torp", "shell")}
+    out = {k: defaultdict(list) for k in ("art", "sec", "torp", "shell", "f_art", "f_hull", "f_torp", "f_sec", "f_drum")}
     for x in rows("artillery"):
+        if _is_num(x.get("barrelDiameter")):
+            sp = x.get("special") if isinstance(x.get("special"), dict) else {}
+            out["f_art"][x["name"]].append((x["barrelDiameter"], layout_key(x.get("number")), feat_art(sp), sp.get("isSecArt") is True,
+                                            sp.get("disabled") is True))
         fa, cal = _pair(x.get("horizSector")), x.get("barrelDiameter")
         if fa and _is_num(cal):
             out["art"][x["name"]].append((cal, layout_key(x.get("number")), fa))
+    for x in rows("hull"):
+        if _is_num(x.get("health")):
+            out["f_hull"][x["name"]].append((x["health"], feat_hull(x.get("special"))))
+    for x in rows("specials"):
+        drum = (x.get("specials") or {}).get("drumMode") if isinstance(x.get("specials"), dict) else None
+        if isinstance(drum, str) and drum.strip():
+            out["f_drum"][x["name"]].append(drum.strip())
     for x in rows("atba"):
+        out["f_sec"][x["name"]].append(feat_sec(x.get("special")))
         fa = _pair(x.get("horizSector"))
         if fa:
             out["sec"][x["name"]].append((fa,))
     for x in rows("torpedoes"):
+        if _is_num(x.get("speed")) and _is_num(x.get("maxDist")):
+            out["f_torp"][x["name"]].append((x["speed"], x["maxDist"], feat_torp(x.get("special"))))
         fa, speed, rng = _pair(x.get("horizSector")), x.get("speed"), x.get("maxDist")
         if fa and _is_num(speed) and _is_num(rng):
             out["torp"][x["name"]].append((speed, rng, fa))

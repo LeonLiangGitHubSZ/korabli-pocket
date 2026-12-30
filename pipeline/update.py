@@ -105,7 +105,7 @@ def _shell_sig(sh: dict):
 
 def add_iwarship(current: list[dict], old_ships: list[dict], work: str, iw_ver: int | None) -> int | None:
     """浩舰补充的数据（游戏参数里算不出来的）：主炮 / 副炮前后齐射角（main.fa、sec.fa）、鱼雷前后最小射界（torp.fa）、
-    主炮各弹种落角（main.shells[].ia）。没取到的沿用上一版（对应的主炮 / 副炮 / 鱼雷 / 炮弹没变时）。
+    主炮各弹种落角（main.shells[].ia）、特色（feat，连发射击、轻型船壳、声导雷等）。没取到的沿用上一版（对应的主炮 / 副炮 / 鱼雷 / 炮弹没变时）。
     返回用上的浩舰数据版本号；下载失败或主炮齐射角对上的船太少（浩舰改了格式）时返回 None，全部沿用上一版。"""
     found: dict[str, dict] = {}
     if iw_ver:
@@ -113,7 +113,8 @@ def add_iwarship(current: list[dict], old_ships: list[dict], work: str, iw_ver: 
             path = sources.download_iwarship(iw_ver, os.path.join(work, "iwarship"))
             ex = ships.iwarship_extra(path)
             found = {"main": ships.match_firing_angles(current, ex["art"]), "sec": ships.match_sec_angles(current, ex["sec"]),
-                     "torp": ships.match_torp_angles(current, ex["torp"]), "ia": ships.match_impact_angles(current, ex["shell"])}
+                     "torp": ships.match_torp_angles(current, ex["torp"]), "ia": ships.match_impact_angles(current, ex["shell"]),
+                     "feat": ships.match_features(current, ex)}
             with_main = sum(1 for s in current if s.get("main"))
             if len(found["main"]) < 0.5 * with_main:
                 raise ValueError("主炮齐射角只对上 %d / %d 艘，可能是浩舰改了数据格式" % (len(found["main"]), with_main))
@@ -125,6 +126,8 @@ def add_iwarship(current: list[dict], old_ships: list[dict], work: str, iw_ver: 
         for kind in ("main", "sec", "torp"):
             if sid in found.get(kind, {}):
                 s[kind]["fa"] = found[kind][sid]
+        if sid in found.get("feat", {}):
+            s["feat"] = found["feat"][sid]
         for i, sh in enumerate((s.get("main") or {}).get("shells") or []):
             if (sid, i) in found.get("ia", {}):
                 sh["ia"] = found["ia"][(sid, i)]
@@ -139,15 +142,21 @@ def add_iwarship(current: list[dict], old_ships: list[dict], work: str, iw_ver: 
             if cur and old and "fa" not in cur and old.get("fa") and sig(cur) == sig(old):
                 cur["fa"] = old["fa"]
                 kept[kind] += 1
+        # 特色：浩舰没取到这艘船时整份沿用上一版
+        if "feat" not in s and "feat" in p:
+            s["feat"] = p["feat"]
+            kept["feat"] += 1
         old_ia = {_shell_sig(x): x["ia"] for x in (p.get("main") or {}).get("shells") or [] if x.get("ia")}
         for sh in (s.get("main") or {}).get("shells") or []:
             if "ia" not in sh and _shell_sig(sh) in old_ia:
                 sh["ia"] = old_ia[_shell_sig(sh)]
                 kept["ia"] += 1
     shells = [sh for s in current for sh in (s.get("main") or {}).get("shells") or []]
-    names = {"main": "主炮齐射角", "sec": "副炮齐射角", "torp": "鱼雷射界", "ia": "落角"}
+    names = {"main": "主炮齐射角", "sec": "副炮齐射角", "torp": "鱼雷射界", "ia": "落角", "feat": "特色"}
     for kind, name in names.items():
-        if kind == "ia":
+        if kind == "feat":
+            missing, unit = sum(1 for s in current if "feat" not in s), "艘"
+        elif kind == "ia":
             missing, unit = sum(1 for sh in shells if "ia" not in sh), "种炮弹"
         else:
             missing, unit = sum(1 for s in current if s.get(kind) and "fa" not in s[kind]), "艘"

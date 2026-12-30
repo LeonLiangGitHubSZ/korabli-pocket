@@ -9,7 +9,7 @@ import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispers
 import { int, num, signed } from "../lib/format";
 import { TONE_TAG, type Tone } from "../lib/tone";
 import { ConsSlot } from "./Consumables";
-import { angText, FA_NOTE, R360_NOTE, turn360Text, groupDpm, hlText, IA_KMS, IA_NOTE, overmatchCaliber, SEC_FA_NOTE, secDpm, TORP_NOTE } from "./rows";
+import { angText, FA_NOTE, FEAT_GROUP, FEAT_NOTE, features, R360_NOTE, turn360Text, groupDpm, hlText, IA_KMS, IA_NOTE, overmatchCaliber, SEC_FA_NOTE, secDpm, TORP_NOTE } from "./rows";
 
 export const ARMOR_LABELS: [ArmorKey, string][] = [
   ["deckEnds", "艏艉甲板"], ["deckMid", "中段甲板"], ["sideEnds", "艏艉侧板"], ["sideMid", "中段侧板"],
@@ -208,6 +208,25 @@ function RageCard({ r }: { r: Rage }) {
   );
 }
 
+function FeatureCard({ s }: { s: Ship }) {
+  const f = features(s);
+  if (!f?.length) return null;
+  return (
+    <section className="card toned t-base">
+      <Title tone="base">特色</Title>
+      <div className="kv">
+        {f.map((x, i) => (
+          <div className="kv-row" key={i}>
+            <span className="l">{FEAT_GROUP[x.g]}</span>
+            <span><b>{x.n}</b>{x.t && <span className="sm feat-t">{x.t}</span>}</span>
+          </div>
+        ))}
+      </div>
+      <p className="muted">{FEAT_NOTE}</p>
+    </section>
+  );
+}
+
 export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => void }) {
   const a = s.armor;
   const t = a.turret;
@@ -219,6 +238,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
         {[s.typeZh, s.nationZh, s.groupZh, "满级配件"].map((x) => <span key={x}>{x}</span>)}
       </div>
       {s.test && <p className="muted test-note">这艘船还在测试中，数值会随测试调整，正式上线时可能不一样。</p>}
+      <FeatureCard s={s} />
 
       <section className="card toned t-hull">
         <Title tone="hull">船体</Title>

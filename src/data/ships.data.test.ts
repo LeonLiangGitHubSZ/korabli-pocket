@@ -91,11 +91,20 @@ describe("新增数据", () => {
 
   it("360° 转炮：彼得罗全部 3/3、施里芬 1/4、莫斯科无；按占比排序", () => {
     expect(cell("360° 转炮", "PRSC310_Petropavlovsk")).toMatchObject({ v: 1, text: "全部 3/3" });
-    expect(cell("360° 转炮", "PGSB210_Schlieffen")).toMatchObject({ v: 0.25, text: "1/4" });
+    expect(cell("360° 转炮", "PGSB210_Schlieffen")).toMatchObject({ v: 0.25, text: "1/4", sub: "4 号" });
     expect(cell("360° 转炮", "PRSC110_Pr_66_Moskva")).toMatchObject({ v: 0, text: "无" });
     const secs = buildSections(5);
     const trio = ["PRSC110_Pr_66_Moskva", "PGSB210_Schlieffen", "PRSC310_Petropavlovsk"].map(find);
     expect(sortShips(trio, findRow(secs, "主炮|360° 转炮")!.row, "desc").map((s) => s.zh)).toEqual(["彼得罗巴甫洛夫斯克", "施里芬", "莫斯科"]);
+  });
+
+  it("特色：360° 转炮放最前，再接浩舰的特色；按项数排序", () => {
+    expect(cell("特色", "PRSC310_Petropavlovsk")).toMatchObject({ sv: 1, text: "360° 转炮" });
+    expect(cell("特色", "PSSC107_Asturias")).toMatchObject({ sv: 1, text: "连发射击" });
+    expect(cell("特色", "PRSC110_Pr_66_Moskva")).toMatchObject({ sv: 0, text: "无" });
+    const u = cell("特色", "PBSS106_Undine")!;
+    expect(String(u.text).split("\n")[0]).toBe("360° 转炮");
+    expect(u.sv).toBeGreaterThan(3);
   });
 
   it("主炮数量：大和 9 门、俾斯麦 8 门；布局按炮塔数排（俾斯麦 4 座在前），一样多再比总门数", () => {
