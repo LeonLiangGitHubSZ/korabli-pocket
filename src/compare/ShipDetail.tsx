@@ -5,7 +5,7 @@ import { ShipName } from "../components/ShipName";
 import { loadPlates, useAsync } from "../data/load";
 import type { ArmorKey, Dispersion, HitLocation, MainBattery, Plate, Rage, Shell, Ship } from "../data/types";
 import { apPen, distanceColumns, hasBallistics } from "../lib/ballistics";
-import { ellipse, formulaText, ratioText, sampleDistances } from "../lib/dispersion";
+import { ellipseArea, ellipseExtrap, formulaText, MAIN_AREA_KMS, ratioText, sampleDistances, SEC_AREA_KMS } from "../lib/dispersion";
 import { int, num, signed } from "../lib/format";
 import { TONE_TAG, type Tone } from "../lib/tone";
 import { ConsSlot } from "./Consumables";
@@ -82,10 +82,12 @@ function Title({ tone, children }: { tone: Tone; children: ReactNode }) {
 const armorText = (v: number[]) => v.join(" / ");
 
 /** 散布公式 + 几个距离的散布表；主炮（传了 shells）再按距离列出落弹时间和穿甲弹穿深 */
-function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf, shells }: {
+function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf, shells, extrap }: {
   d: Dispersion; maxKm: number; steps: number[]; sigma?: number; sigmaHalf?: number; shells?: Shell[];
+  /** 副炮：超出射程的距离也列出来，按公式外推、标灰 */
+  extrap?: boolean;
 }) {
-  const kms = sampleDistances(maxKm, steps);
+  const kms = [...sampleDistances(maxKm, steps), ...(extrap ? steps.filter((k) => k > maxKm + 1e-6) : [])];
   const cols = shells ? distanceColumns(shells, kms) : [];
   const pct = num(d.delim * 100, 0);
   return (
@@ -98,16 +100,17 @@ function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf, shells }: {
       <table className={cols.length > 1 ? "mini wide" : "mini"}>
         <thead>
           <tr>
-            <th>距离<br />km</th><th>水平<br />m</th><th>垂直<br />m</th>
+            <th>距离<br />km</th><th>面积<br />m²</th><th>水平<br />m</th><th>垂直<br />m</th>
             {cols.map((c) => <th key={c.head}>{c.head}<br />{c.unit}</th>)}
           </tr>
         </thead>
         <tbody>
           {kms.map((km, i) => {
-            const [h, v] = ellipse(d, km, maxKm);
+            const [h, v] = ellipseExtrap(d, km, maxKm);
+            const out = km > maxKm + 1e-6;
             return (
-              <tr key={km}>
-                <td>{num(km, 1)}</td><td>{Math.round(h)}</td><td>{Math.round(v)}</td>
+              <tr key={km} className={out ? "dim" : undefined}>
+                <td>{num(km, 1)}{out ? "*" : ""}</td><td>{int(ellipseArea(h, v))}</td><td>{Math.round(h)}</td><td>{Math.round(v)}</td>
                 {cols.map((c) => {
                   const x = c.vals[i];
                   return <td key={c.head}>{x == null ? "—" : c.unit === "s" ? x.toFixed(1) : Math.round(x)}</td>;
@@ -117,6 +120,7 @@ function DispersionBlock({ d, maxKm, steps, sigma, sigmaHalf, shells }: {
           })}
         </tbody>
       </table>
+      {extrap && kms.some((k) => k > maxKm + 1e-6) ? <p className="muted">带 * 的距离超出射程（{num(maxKm, 1)} km），按公式外推：要装加射程的升级品、点舰长技能才打得到，这些加成还会改散布，只能参考。</p> : null}
       {d.taper ? <p className="muted">{num(d.taper, 1)} km 以内游戏还会再收窄水平散布，实际比公式小。</p> : null}
       {cols.length ? (
         <p className="muted">
@@ -306,7 +310,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
           {s.main.dispF ? (
             <>
               <h3>散布</h3>
-              <DispersionBlock d={s.main.dispF} maxKm={s.main.range} steps={[5, 10, 15, 20, 25]} sigma={s.main.sigma} sigmaHalf={s.main.sigmaHalf} shells={s.main.shells} />
+              <DispersionBlock d={s.main.dispF} maxKm={s.main.range} steps={MAIN_AREA_KMS} sigma={s.main.sigma} sigmaHalf={s.main.sigmaHalf} shells={s.main.shells} />
             </>
           ) : <Grid items={[["Sigma", num(s.main.sigma)]]} />}
           <ImpactAngles shells={s.main.shells} maxKm={s.main.range} />
@@ -340,12 +344,12 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
           {s.sec.disp ? (
             <>
               <h3>散布（各组相同）</h3>
-              <DispersionBlock d={s.sec.disp} maxKm={s.sec.range} steps={[2, 4, 6, 8, 10]} sigma={s.sec.sigma} sigmaHalf={s.sec.sigmaHalf} />
+              <DispersionBlock d={s.sec.disp} maxKm={s.sec.range} steps={SEC_AREA_KMS} extrap sigma={s.sec.sigma} sigmaHalf={s.sec.sigmaHalf} />
             </>
           ) : s.sec.groups.map((g, i) => g.disp && (
             <div key={i}>
               <h3>{g.cal} mm 散布</h3>
-              <DispersionBlock d={g.disp} maxKm={s.sec!.range} steps={[2, 4, 6, 8, 10]} sigma={i === 0 ? s.sec!.sigma : undefined} sigmaHalf={i === 0 ? s.sec!.sigmaHalf : undefined} />
+              <DispersionBlock d={g.disp} maxKm={s.sec!.range} steps={SEC_AREA_KMS} extrap sigma={i === 0 ? s.sec!.sigma : undefined} sigmaHalf={i === 0 ? s.sec!.sigmaHalf : undefined} />
             </div>
           ))}
           <p className="muted">副炮散布是游戏的基础值；对优先目标、高级别船的修正和舰长技能没算进去。</p>

@@ -112,7 +112,7 @@ export const CompareTable = memo(function CompareTable({ ships, sections, active
                       </td>
                       {/* 格子里直接放文字（td 是 pre-line），少一层元素：几十艘船时能省几千个节点 */}
                       {cells.map((c, i) => (
-                        <td key={i} className={c?.cons ? "cons-cell" : best.has(i) ? "best" : undefined}>
+                        <td key={i} className={c?.cons ? "cons-cell" : [best.has(i) && "best", c?.dim && "dim"].filter(Boolean).join(" ") || undefined}>
                           {c == null ? "—" : c.cons ? <ConsSlot items={c.cons} /> : <>{c.text}{c.sub && <span className="sm">{c.sub}</span>}</>}
                         </td>
                       ))}

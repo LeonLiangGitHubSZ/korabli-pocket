@@ -1,7 +1,7 @@
 // 对比表的行定义：每行一个取值函数，better 表示数值越大（hi）还是越小（lo）越好
 import type { ArmorKey, Consumable, Dispersion, Feature, HitLocation, SecondaryGroup, Shell, Ship } from "../data/types";
-import { ellipse, formulaText, ratioParts } from "../lib/dispersion";
-import { num, signed, tierLabel } from "../lib/format";
+import { ellipseArea, ellipseExtrap, formulaText, MAIN_AREA_KMS, ratioParts, SEC_AREA_KMS } from "../lib/dispersion";
+import { int, num, signed, tierLabel } from "../lib/format";
 import type { Tone } from "../lib/tone";
 import { TYPES } from "../components/ShipFilters";
 
@@ -15,6 +15,8 @@ export interface Cell {
   sub?: string;
   /** 消耗品格子：同一槽位的可选项 */
   cons?: Consumable[];
+  /** 标灰：推算的值（副炮超出射程的散布面积） */
+  dim?: boolean;
 }
 
 export interface Row {
@@ -153,6 +155,17 @@ const RATIO_SORT = "按最大射程处的系数（最后一个数）";
 const ratioSort = (d: Dispersion) => d.v[2] + d.v[1] / 1000;
 
 /** 副炮散布：各组相同时只写一行；排序按第一组 */
+/** 某距离的散布面积格子；小字写水平 × 垂直半径。超出射程：主炮不给（显示“—”），副炮（extrap）按公式外推、标灰 */
+function areaCell(d: Dispersion, km: number, maxKm: number, extrap = false): Cell | null {
+  const out = km > maxKm + 1e-6;
+  if (out && !extrap) return null;
+  const [h, v] = ellipseExtrap(d, km, maxKm);
+  const a = ellipseArea(h, v);
+  return { v: a, text: int(a), sub: `半径 ${Math.round(h)}×${Math.round(v)}${out ? "\n外推" : ""}`, dim: out || undefined };
+}
+
+export const AREA_NOTE = "散布面积 = π × 水平半径 × 垂直半径（m²）。副炮超出射程的距离按公式外推（标灰）：要装加射程的升级品、点舰长技能才打得到，这些加成还会改散布，只能参考。";
+
 function secDisp(s: Ship, f: (d: Dispersion) => string, sortOf: (d: Dispersion) => number): Cell | null {
   if (!s.sec) return null;
   if (s.sec.disp) return { sv: sortOf(s.sec.disp), text: f(s.sec.disp) };
@@ -321,16 +334,11 @@ export function buildSections(maxSlots: number): Section[] {
           get: (s) => { const d = s.main?.dispF; return d ? { sv: ratioSort(d), text: ratioCell(d) } : null; },
           sortBy: RATIO_SORT,
         },
-        {
-          label: "10 km \n水平散布 m",
-          get: (s) => {
-            const m = s.main, d = m?.dispF;
-            if (!m || !d || m.range < 10) return null;
-            const [h, v] = ellipse(d, 10, m.range);
-            return { v: h, text: String(Math.round(h)), sub: `垂直 ${Math.round(v)}` };
-          },
+        ...MAIN_AREA_KMS.map((km): Row => ({
+          label: `${km} km 散布\n面积 m²`,
+          get: (s) => (s.main?.dispF ? areaCell(s.main.dispF, km, s.main.range) : null),
           better: "lo",
-        },
+        })),
         ...shellRows("HE", [
           { label: "HE 穿深 mm", get: (s) => n(shell(s, "HE")?.pen, 0), better: "hi" },
           { label: "HE 点火 %", get: (s) => n(shell(s, "HE")?.fire, 1), better: "hi" },
@@ -370,16 +378,17 @@ export function buildSections(maxSlots: number): Section[] {
         { label: "Sigma", get: (s) => n(s.sec?.sigma), better: "hi" },
         { label: "水平散布 m", get: (s) => secDisp(s, formulaCell, (d) => d.hk), sortBy: `${SLOPE_SORT}；几组不同时按第一组` },
         { label: "垂直系数", get: (s) => secDisp(s, ratioCell, ratioSort), sortBy: `${RATIO_SORT}；几组不同时按第一组` },
-        {
-          label: "5 km \n水平散布 m",
+        ...SEC_AREA_KMS.map((km): Row => ({
+          label: `${km} km 散布\n面积 m²`,
           get: (s) => {
-            const sec = s.sec, d = sec?.disp ?? sec?.groups[0]?.disp;
-            if (!sec || !d || sec.range < 5) return null;
-            const [h, v] = ellipse(d, 5, sec.range);
-            return { v: h, text: String(Math.round(h)), sub: `垂直 ${Math.round(v)}${sec.disp ? "" : `（${sec.groups[0].cal} mm）`}` };
+            const sec = s.sec, g = sec && !sec.disp ? sec.groups.find((x) => x.disp) : undefined;
+            const d = sec?.disp ?? g?.disp;
+            if (!sec || !d) return null;
+            const c = areaCell(d, km, sec.range, true);
+            return c && g ? { ...c, sub: `${c.sub}（${g.cal} mm）` } : c;
           },
           better: "lo",
-        },
+        })),
       ],
     },
     {

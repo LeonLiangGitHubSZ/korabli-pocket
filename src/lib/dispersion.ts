@@ -21,6 +21,21 @@ export function ellipse(d: Dispersion, km: number, maxKm: number): [number, numb
   return [h, h * verticalRatio(d, x, maxKm)];
 }
 
+/** 超出射程的距离按公式外推（副炮用，2026-12-30 主人选的）：水平照公式继续往外算，垂直系数用最大射程处的值。
+ *  加射程的升级品、舰长技能还会改散布，所以只能参考 */
+export function ellipseExtrap(d: Dispersion, km: number, maxKm: number): [number, number] {
+  if (km <= maxKm) return ellipse(d, km, maxKm);
+  const h = horizontal(d, km);
+  return [h, h * verticalRatio(d, maxKm, maxKm)];
+}
+
+/** 散布面积（m²）：散布椭圆 π × 水平半径 × 垂直半径 */
+export const ellipseArea = (h: number, v: number) => Math.PI * h * v;
+
+/** 对比表、详情页统一用的距离（2026-12-30 主人定的）：主炮 5 / 10 / 15 / 20 km，副炮 6 / 11 / 12 / 15 km */
+export const MAIN_AREA_KMS = [5, 10, 15, 20];
+export const SEC_AREA_KMS = [6, 11, 12, 15];
+
 /** 水平散布公式（浩舰的写法）：“6.9×R+78”，R 是距离（km） */
 export const formulaText = (d: Dispersion) => `${num(d.hk, 2)}×R+${num(d.h0, 1)}`;
 

@@ -61,10 +61,25 @@ describe("新增数据", () => {
     expect(cell("核心区高度 m", "PRSC540_Moonsund_1965")?.text).toBe("0");
   });
 
-  it("大和：散布公式按浩舰的写法，10 km 水平散布 147 m", () => {
+  it("大和：散布公式按浩舰的写法；散布面积 5 / 10 / 15 / 20 km（π × 水平 × 垂直半径）", () => {
     expect(cell("水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("6.9×R\n+78");
     expect(cell("垂直系数", "PJSB018_Yamato_1944")?.text).toBe("0.2~0.6\n(R=50%)\n~0.8");
-    expect(cell("10 km 水平散布 m", "PJSB018_Yamato_1944")?.text).toBe("147");
+    expect(cell("5 km 散布面积 m²", "PJSB018_Yamato_1944")).toMatchObject({ text: "13,924", sub: "半径 113×39" });
+    expect(cell("10 km 散布面积 m²", "PJSB018_Yamato_1944")).toMatchObject({ text: "33,971", sub: "半径 147×74" });
+    expect(cell("20 km 散布面积 m²", "PJSB018_Yamato_1944")?.text).toBe("102,662");
+    expect(cell("20 km 散布面积 m²", "PGSD110_Z_52")).toBeNull(); // 驱逐射程不到 20 km：主炮不外推
+  });
+
+  it("副炮散布面积 6 / 11 / 12 / 15 km：超出射程按公式外推、标灰", () => {
+    const secCell = (label: string, key: string) =>
+      buildSections(5).find((s) => s.title === "副炮")!.rows.find((r) => plainLabel(r) === label)!.get(find(key));
+    const b6 = secCell("6 km 散布面积 m²", "PGSB108_Bismarck")!; // 俾斯麦副炮射程 7.6 km
+    expect(b6.dim).toBeUndefined();
+    const b11 = secCell("11 km 散布面积 m²", "PGSB108_Bismarck")!;
+    expect(b11.dim).toBe(true);
+    expect(b11.sub).toContain("外推");
+    expect(b11.v!).toBeGreaterThan(b6.v!);
+    expect(secCell("12 km 散布面积 m²", "PFSB519_Jean_Bart_1943")?.dim).toBeUndefined(); // 让·巴尔43 副炮 12 km
   });
 
   it("大和：每个弹种的单轮 / 每分钟伤害（9 门炮、装填 29 s），副炮每分钟伤害合计", () => {
