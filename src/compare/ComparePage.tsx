@@ -111,7 +111,7 @@ export function ComparePage({ store }: { store: ShipStore }) {
 
   return (
     <>
-      <Scene variant="fleet" title="舰船对比" tag="FLEET COMPARISON" sub={`已选 ${chips.length} 艘 · 俄服共 ${store.data.count} 艘`} />
+      <Scene variant="sunset" title="舰船对比" tag="FLEET COMPARISON" sub={`已选 ${chips.length} 艘 · 俄服共 ${store.data.count} 艘`} />
       <section className="card">
         <div className="chips">
           {chipShips.map((s) => (

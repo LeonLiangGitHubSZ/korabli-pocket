@@ -41,7 +41,7 @@ main { padding: 12px; max-width: 760px; margin: 0 auto; }
 nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; background: rgba(10, 14, 19, .92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 nav.tabs button { position: relative; flex: 1; background: none; border: 0; color: var(--sub); padding: 9px 0 8px; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 /* 图标是线条画（components/Icons.tsx），颜色跟着文字走 */
-nav.tabs button .i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: color .2s; }
+nav.tabs button .i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; transition: color .2s; }
 nav.tabs button.on { color: var(--pri-hi); font-weight: 600; }
 nav.tabs button.on .i { filter: none; }
 nav.tabs button.on::before { content: ""; position: absolute; top: -1px; left: 50%; width: 28px; margin-left: -14px; height: 2px; background: var(--pri); }
@@ -235,8 +235,11 @@ details.plates summary { cursor: pointer; color: var(--tone); font-size: 13px; }
 .plate-cat { font-size: 12px; color: var(--sub); margin: 12px 0 4px; font-weight: 600; }
 .plates .kv-row { grid-template-columns: 11em 1fr; }
 
-/* ── 横幅（components/Scene.tsx）：海图室 / 舰桥仪表风格（2026-12-31 改，原来的落日椰树主人说太卡通）──
-   横幅固定 96 px 高；底子是海图（经纬网、等深线、边框刻度），上面一件细线稿；动画只改 transform / opacity；滚出屏幕时加 .paused 暂停 */
+/* 舰种图标（ShipFilters.tsx 的 TypeIcon）：跟着文字颜色，竖直居中 */
+.ticon { display: inline-block; width: 1.2em; height: .86em; margin-right: .35em; vertical-align: -.02em; fill: currentColor; opacity: .85; }
+
+/* ── 横幅（components/Scene.tsx）：三张写实海景插画（落日椰林 / 夜海雷达 / 灯塔），2026-12-31 重画 ──
+   横幅固定 96 px 高，插画是 400×96 的 SVG、靠右下对齐裁切；动画只改 transform / opacity；滚出屏幕时加 .paused 暂停 */
 .radar { position: relative; display: block; border-radius: 50%; overflow: hidden; background: radial-gradient(circle closest-side, transparent 32%, rgba(150, 205, 185, .22) 32.6%, transparent 33.4%, transparent 65%, rgba(150, 205, 185, .22) 65.6%, transparent 66.4%), linear-gradient(90deg, transparent 49.6%, rgba(150, 205, 185, .2) 49.6%, rgba(150, 205, 185, .2) 50.4%, transparent 50.4%), linear-gradient(0deg, transparent 49.6%, rgba(150, 205, 185, .2) 49.6%, rgba(150, 205, 185, .2) 50.4%, transparent 50.4%), radial-gradient(circle closest-side, #0e1d1c 0%, #0a1415 75%, #080f11 100%); box-shadow: 0 0 0 1px rgba(150, 205, 185, .45), inset 0 0 10px rgba(0, 0, 0, .6); }
 .radar .sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(150, 205, 185, 0) 0deg 260deg, rgba(150, 205, 185, .08) 300deg, rgba(150, 205, 185, .38) 358deg, rgba(210, 240, 228, .8) 360deg); animation: kp-spin 3.6s linear infinite; }
 .radar .blip { position: absolute; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #c9eedf; box-shadow: 0 0 4px rgba(150, 205, 185, .8); opacity: .06; animation: kp-blip 3.6s linear infinite; }
@@ -251,42 +254,31 @@ details.plates summary { cursor: pointer; color: var(--tone); font-size: 13px; }
 .loading .radar, .empty .radar { width: 64px; height: 64px; }
 .empty .radar { margin: 0 auto 14px; }
 
-.scene { position: relative; height: 96px; margin-bottom: 12px; border-radius: 8px; overflow: hidden; isolation: isolate; background: linear-gradient(180deg, #0f161d, #0b1015); border: 1px solid var(--line); }
-/* 左边文字区压暗一点，线稿在右边 */
-.scene::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(11, 15, 20, .92) 0%, rgba(11, 15, 20, .6) 42%, rgba(11, 15, 20, 0) 70%); pointer-events: none; }
+.scene { position: relative; height: 96px; margin-bottom: 12px; border-radius: 8px; overflow: hidden; isolation: isolate; background: #0b0f14; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 8px 24px rgba(0, 0, 0, .35); }
+/* 左边文字区压暗（像相片上加的渐变遮罩），底边再压一点，插画在右边 */
+.scene::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(8, 10, 15, .82) 0%, rgba(8, 10, 15, .5) 38%, rgba(8, 10, 15, 0) 62%), linear-gradient(0deg, rgba(8, 10, 15, .35), rgba(8, 10, 15, 0) 40%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
 .scene-art { position: absolute; inset: 0; }
-.scene .chart { position: absolute; inset: 0; width: 100%; height: 100%; }
-.scene .chart .g1 { stroke: rgba(143, 176, 200, .06); stroke-width: .5; }
-.scene .chart .g2 { stroke: rgba(143, 176, 200, .12); stroke-width: .5; }
-.scene .chart .ct { fill: none; stroke: rgba(143, 176, 200, .13); stroke-width: .6; }
-.scene .chart .ticks line { stroke: rgba(200, 169, 106, .4); stroke-width: .6; }
-.scene .coord { position: absolute; z-index: 2; right: 10px; bottom: 7px; font: 600 8.5px/1 "SF Mono", Menlo, Consolas, monospace; letter-spacing: 1.2px; color: rgba(200, 169, 106, .75); }
-.scene-radar .coord, .scene-compass .coord { right: 116px; }
-.scene .art { position: absolute; display: block; fill: none; stroke: rgba(226, 198, 140, .85); stroke-width: .8; stroke-linejoin: round; stroke-linecap: round; }
-.scene .art .thin { stroke-width: .5; stroke: rgba(226, 198, 140, .55); }
-.scene-text { position: absolute; z-index: 2; left: 14px; top: 13px; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
-.scene-text i { font: normal 600 9px/1 "SF Mono", Menlo, Consolas, monospace; letter-spacing: 2.4px; color: var(--pri); }
-.scene-text b { margin-top: 6px; font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: 2px; color: #f2f3f4; }
-.scene-text span { margin-top: 7px; font-size: 11px; color: var(--sub); }
+.scene .art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene .art .grain { opacity: .06; pointer-events: none; }
+.scene-text { position: absolute; z-index: 2; left: 14px; top: 13px; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; text-shadow: 0 1px 8px rgba(0, 0, 0, .55); }
+.scene-text i { font: normal 600 9px/1 "SF Mono", Menlo, Consolas, monospace; letter-spacing: 2.4px; color: var(--pri-hi); }
+.scene-text b { margin-top: 6px; font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: 2px; color: #f4f2ee; }
+.scene-text span { margin-top: 7px; font-size: 11px; color: rgba(230, 226, 218, .72); }
 .scene.paused *, .scene.paused *::before, .scene.paused *::after { animation-play-state: paused !important; }
-
-/* 对比页：战舰侧视线稿（水线虚线、标尺、舷窗用点线） */
-.scene .ship { right: 10px; top: 8px; width: 192px; height: 56px; }
-.scene .ship .hull { fill: rgba(200, 169, 106, .06); }
-.scene .ship .water { stroke: rgba(143, 176, 200, .55); stroke-dasharray: 3 2.5; stroke-width: .6; }
-.scene .ship .dots { stroke-dasharray: .1 4; stroke-width: 1.1; stroke: rgba(226, 198, 140, .5); }
-.scene .ship .rule { stroke: rgba(143, 176, 200, .5); stroke-width: .5; }
-/* 战绩页：雷达仪表（外圈方位刻度） */
-.scene .scene-radar { position: absolute; right: 22px; top: 8px; width: 80px; height: 80px; }
-/* 关于页：罗盘，指针慢慢摆 */
-.scene .compass { right: 22px; top: 6px; width: 84px; height: 84px; }
-.scene .compass .brg line { stroke: rgba(226, 198, 140, .6); stroke-width: .7; }
-.scene .compass text { fill: rgba(226, 198, 140, .85); stroke: none; font: 600 7px "SF Mono", Menlo, Consolas, monospace; text-anchor: middle; }
-.scene .compass .needle { transform-origin: 50px 50px; animation: kp-needle 7s ease-in-out infinite alternate; }
-.scene .compass .needle path { fill: rgba(143, 176, 200, .25); stroke: rgba(143, 176, 200, .8); stroke-width: .6; }
-.scene .compass .needle .n { fill: rgba(217, 112, 107, .75); stroke: none; }
-.scene .compass .hub { fill: #0b1015; stroke: rgba(226, 198, 140, .9); }
-@keyframes kp-needle { from { transform: rotate(-6deg); } to { transform: rotate(5deg); } }
+/* 闪烁：海面反光、星星、桅灯、浪花分 a / b 两组错开 */
+.scene .tw { animation: kp-twinkle 2.8s ease-in-out infinite alternate; }
+.scene .tw.b { animation-delay: -1.4s; animation-duration: 3.4s; }
+@keyframes kp-twinkle { from { opacity: 1; } to { opacity: .35; } }
+/* 椰树叶子随风轻摆（绕树冠转 ±1.2°） */
+.scene .sway { transform-box: view-box; animation: kp-sway 6s ease-in-out infinite alternate; }
+@keyframes kp-sway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+/* 灯塔：光束转过来又转过去，正对镜头时灯最亮 */
+.scene .beam { transform-box: view-box; animation: kp-beam 9s linear infinite; }
+.scene .lamp-glow { animation: kp-lamp 9s ease-in-out infinite; }
+@keyframes kp-beam { 0% { transform: scaleX(1); } 50% { transform: scaleX(-1); } 100% { transform: scaleX(1); } }
+@keyframes kp-lamp { 0%, 45%, 100% { opacity: .5; } 25% { opacity: 1; } }
+/* 战绩页：夜海上的雷达，金属表圈 */
+.scene .scene-radar { position: absolute; z-index: 1; right: 18px; top: 10px; width: 76px; height: 76px; box-shadow: 0 0 0 1.5px #59646f, 0 0 0 3px #1b2128, 0 0 0 3.5px rgba(255, 255, 255, .12), 0 6px 14px rgba(0, 0, 0, .6), inset 0 0 12px rgba(0, 0, 0, .7); }
 
 @media (prefers-reduced-motion: reduce) {
   .scene *, .radar * { animation: none !important; }

@@ -1,7 +1,7 @@
 // 选船面板：中文 / 俄文 / 英文代号 / 类别（如“测试”）搜索 + 等级、舰种、国家筛选；可以全选当前列表，批量加入对比
 import { useMemo, useState } from "react";
 import { Sheet } from "../components/Sheet";
-import { EMPTY_FILTER, passFilter, ShipFilters, TYPE_ICON, type ShipFilter } from "../components/ShipFilters";
+import { EMPTY_FILTER, passFilter, ShipFilters, TypeIcon, type ShipFilter } from "../components/ShipFilters";
 import { TestBadge } from "../components/ShipName";
 import type { Ship } from "../data/types";
 import { ROMAN } from "../lib/format";
@@ -64,7 +64,7 @@ export function Picker({ ships, picked, max, onChange, onClose }: Props) {
           <button key={s.id} className={"row" + (sel ? " sel" : "")} onClick={() => (sel || !full) && toggle(s.id)} disabled={!sel && full}>
             <span className="t tier">{ROMAN[s.tier]}</span>
             <span className="n">
-              <b>{TYPE_ICON[s.type]} {s.zh}<TestBadge ship={s} /></b>
+              <b><TypeIcon type={s.type} />{s.zh}<TestBadge ship={s} /></b>
               <span className="muted">{[s.ru, s.nationZh, s.groupZh].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="pick">{sel ? "✓" : "＋"}</span>

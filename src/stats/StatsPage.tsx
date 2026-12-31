@@ -16,7 +16,7 @@ export function StatsPage({ store }: { store: ShipStore }) {
   const [id, setId] = useState<number>(() => ENV_ID || load<number>("accountId", 0));
   return (
     <>
-      <Scene variant="radar" title="我的战绩" tag="SERVICE RECORD" sub="数据来自俄服官网" />
+      <Scene variant="night" title="我的战绩" tag="SERVICE RECORD" sub="数据来自俄服官网" />
       {id ? (
         <AccountStats key={id} id={id} store={store} onReset={ENV_ID ? undefined : () => { save("accountId", undefined); setId(0); }} />
       ) : (
