@@ -60,6 +60,15 @@ export default defineConfig({
             expiration: { maxEntries: 30, maxAgeSeconds: 90 * 24 * 3600 },
             cacheableResponse: { statuses: [0, 200] },
           },
+        }, {
+          // 官网新闻插画：1200×790，文件名是固定的 uuid，只留最近 30 张
+          urlPattern: /^https:\/\/cdn-static\.korabli\.su\/media\/image\//,
+          handler: "CacheFirst",
+          options: {
+            cacheName: "ship-news-art",
+            expiration: { maxEntries: 30, maxAgeSeconds: 90 * 24 * 3600 },
+            cacheableResponse: { statuses: [0, 200] },
+          },
         }],
       },
     }),

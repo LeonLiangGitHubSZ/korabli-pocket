@@ -24,6 +24,7 @@ IW_MAX_BYTES = 64 << 20  # 舰船详情约 7 MB
 # 俄服官方商店（Armory）：金币船 / 特殊船商品的宣传插画（2560×1440）。页面里内嵌商品数据（const _state = {...}）
 ARMORY_URL = "https://armory.korabli.su/ru/"
 ARMORY_MAX_BYTES = 16 << 20  # 页面约 2 MB
+ARMORY_IMG = "https://ops-media.korabli.su/armory/images/"
 
 
 def get(url: str, headers: dict | None = None, timeout: int = 180, limit: int | None = None) -> bytes:
@@ -122,6 +123,52 @@ def armory_state() -> dict:
     if i < 0:
         raise ValueError("商店页面里没找到商品数据")
     return json.JSONDecoder().raw_decode(html, i + len(key))[0]
+
+
+WAYBACK_CDX = "https://web.archive.org/cdx/search/cdx"
+WAYBACK_PAGES = ("armory.korabli.su/ru/", "shop.korabli.su/ru/")
+
+
+def wayback_snapshots(max_n: int = 40) -> list[tuple[str, str]]:
+    """网页存档里官方商店首页的历史快照（每天最多一份、内容相同的只取一份），均匀挑 max_n 份：[(时间戳, 地址)]。"""
+    rows = []
+    for page in WAYBACK_PAGES:
+        q = urllib.parse.urlencode({"url": page, "output": "json", "fl": "timestamp,digest", "filter": "statuscode:200",
+                                    "collapse": "digest", "from": "2022"})
+        try:
+            data = json.loads(get(WAYBACK_CDX + "?" + q, timeout=90) or b"[]")
+        except Exception as e:
+            print("存档目录查询失败（%s）：%s" % (page, e))
+            continue
+        rows += [(r[0], page) for r in data[1:] if r and r[0].isdigit()]
+    rows.sort()
+    if len(rows) > max_n:
+        step = len(rows) / max_n
+        rows = [rows[int(i * step)] for i in range(max_n)]
+    return rows
+
+
+def wayback_state(ts: str, page: str) -> dict | None:
+    """取一份存档快照（id_ = 原样页面，不带存档网站的改写），解析内嵌的商品数据；格式不对返回 None。"""
+    html = get("https://web.archive.org/web/%sid_/https://%s" % (ts, page), timeout=120, limit=ARMORY_MAX_BYTES).decode("utf-8", "replace")
+    key = "const _state = "
+    i = html.find(key)
+    if i < 0:
+        return None
+    try:
+        return json.JSONDecoder().raw_decode(html, i + len(key))[0]
+    except ValueError:
+        return None
+
+
+def url_ok(url: str) -> bool:
+    """图片还在不在（HEAD 请求，200 才算）。"""
+    try:
+        req = urllib.request.Request(url, headers=UA, method="HEAD")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
 
 
 def iwarship_version() -> int | None:

@@ -193,6 +193,8 @@ export interface Ship {
   img?: string;
   /** 官方商店插画的文件名（armory/images/ 下，2560×1440 jpg），只有在商店上架过的船才有 */
   art?: string[];
+  /** 官网新闻插画的文件名（cdn-static.korabli.su/media/image/ 下），人工核对过的，来自 pipeline/news_art.json */
+  news?: string[];
   tier: number;
   type: ShipType;
   typeZh: string;

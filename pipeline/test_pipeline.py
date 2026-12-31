@@ -530,5 +530,62 @@ class ArtTest(unittest.TestCase):
         self.assertTrue(sh[0]["art"][-1].startswith("n6."))
 
 
+class NewsArtTest(unittest.TestCase):
+    """官网新闻插画：news_art.json 为准；候选匹配长名优先；存档网站那一步只收还打得开的图。"""
+
+    def test_load_and_apply(self):
+        f = "57a106d4-6961-11f1-9747-8cdcd4b147d4.jpg"
+        doc = {"ships": {"1": {"key": "A", "imgs": [{"f": f, "t": "x"}, {"f": "../evil.jpg", "t": "y"}]}}, "rejected": []}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "n.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            news = ships.load_news_art(path)
+        self.assertEqual(news, {1: [f]})
+        sh = [{"id": 1}, {"id": 2, "news": [f]}]
+        self.assertEqual(ships.apply_news_art(sh, news), 2)  # 1 加上，2 文件里没有了就去掉
+        self.assertEqual(sh, [{"id": 1, "news": [f]}, {"id": 2}])
+        self.assertEqual(ships.apply_news_art(sh, news), 0)
+
+    def test_repo_file(self):
+        news = ships.load_news_art(os.path.join(HERE, "news_art.json"))
+        with open(SHIPS_JSON, encoding="utf-8") as fh:
+            ids = {s["id"] for s in json.load(fh)["ships"]}
+        self.assertGreater(len(news), 30)
+        self.assertTrue(set(news) <= ids)
+
+    def test_candidate_match(self):
+        import news_art_candidates as c
+        sh = [{"id": 1, "key": "T", "zh": "虎", "ru": "Tiger"}, {"id": 2, "key": "T59", "zh": "虎59", "ru": "Tiger '59"},
+              {"id": 3, "key": "B", "zh": "布", "ru": "Budapest"}]
+        img = "https://cdn-static.korabli.su/media/image/%s.jpg"
+        news = [{"title": "Поднять флаг: Tiger '59", "img_src": img % ("a" * 8 + "-1111-1111-1111-" + "1" * 12), "link": "/1"},
+                {"title": "Верфь: Budapest", "img_src": img % ("b" * 8 + "-1111-1111-1111-" + "1" * 12), "link": "/2"},
+                {"title": "Budapest и Tiger", "img_src": img % ("c" * 8 + "-1111-1111-1111-" + "1" * 12), "link": "/3"}]
+        res = c.match(sh, news)
+        self.assertEqual(sorted(res), ["2", "3"])  # Tiger '59 不算 Tiger；标题里两艘船的不收
+
+    def test_wayback(self):
+        import update
+        good, gone = "259_A_Ship_image_inner_background.%s.jpg" % ("a" * 32), "259_B_Ship_image_inner_background.%s.jpg" % ("b" * 32)
+        base = "https://ops-media.korabli.su/armory/images/"
+        state = {"content": {"bundles": {
+            "1": {"entitlements": [{"type": "ship", "identifier": "10", "isPrimary": True}], "icons": {"innerBackground": base + good}},
+            "2": {"entitlements": [{"type": "ship", "identifier": "11", "isPrimary": True}], "icons": {"innerBackground": base + gone}},
+        }}}
+        saved = (update.sources.wayback_snapshots, update.sources.wayback_state, update.sources.url_ok)
+        try:
+            update.sources.wayback_snapshots = lambda n=40: [("20250101000000", "armory.korabli.su/ru/")]
+            update.sources.wayback_state = lambda ts, page: state
+            update.sources.url_ok = lambda u: u.endswith(good)
+            cur = [{"id": 10}, {"id": 11}]
+            self.assertEqual(update.wayback_art(cur), (1, True))
+            self.assertEqual(cur, [{"id": 10, "art": [good]}, {"id": 11}])
+            update.sources.wayback_snapshots = lambda n=40: []
+            self.assertEqual(update.wayback_art(cur), (0, False))
+        finally:
+            update.sources.wayback_snapshots, update.sources.wayback_state, update.sources.url_ok = saved
+
+
 if __name__ == "__main__":
     unittest.main()

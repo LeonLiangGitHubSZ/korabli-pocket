@@ -1,0 +1,664 @@
+{
+ "_说明": "官网新闻头图里人工核对过的船只插画（2026-12-31）。ships 按船 ID，f = cdn-static.korabli.su/media/image/ 下的文件名，t = 新闻标题。rejected = 看过、不收的图（配错船、人物 / 主播海报、压大字的活动图），pipeline/news_art_candidates.py 找新候选时会跳过。",
+ "ships": {
+  "3761190896": {
+   "key": "PASB509_Missouri",
+   "imgs": [
+    {
+     "f": "05cc6c92-a523-11f1-a3de-8cdcd4b147d4.jpg",
+     "t": "Заполучите легенду: Missouri в Адмиралтействе"
+    },
+    {
+     "f": "21e2064c-66c0-11ef-bdef-8cdcd4b147d4.jpg",
+     "t": "Окончание Второй мировой войны. Выиграйте Missouri!"
+    },
+    {
+     "f": "ca6ce980-9f10-11ee-b54b-8cdcd4b147d4.jpg",
+     "t": "10 фактов о Missouri: знаете все?"
+    }
+   ]
+  },
+  "3729733616": {
+   "key": "PASB539_Illinois",
+   "imgs": [
+    {
+     "f": "b41d3b8e-c96a-11ed-b2fd-ac162d70f4e4.jpg",
+     "t": "Illinois и новинки Адмиралтейства"
+    }
+   ]
+  },
+  "3553572848": {
+   "key": "PASB707_California",
+   "imgs": [
+    {
+     "f": "ebce85ea-89bc-11f1-9c52-8cdcd4b147d4.jpg",
+     "t": "Больше кораблей в Адмиралтействе: California"
+    }
+   ]
+  },
+  "3550427120": {
+   "key": "PASB710_New_Hampshire",
+   "imgs": [
+    {
+     "f": "76b8a07c-ca7b-11ee-bda3-8cdcd4b147d4.jpg",
+     "t": "Армада. New Hampshire"
+    }
+   ]
+  },
+  "3741235184": {
+   "key": "PASC528_Congress",
+   "imgs": [
+    {
+     "f": "338fb046-0381-11f2-9a17-0a4a043aff64.jpg",
+     "t": "Поднять флаг: Congress"
+    }
+   ]
+  },
+  "3728652272": {
+   "key": "PASC540_Shenandoah",
+   "imgs": [
+    {
+     "f": "1ec59da4-8417-11f1-be33-8cdcd4b147d4.jpg",
+     "t": "Поднять паруса! Shenandoah к 330-летию ВМФ"
+    }
+   ]
+  },
+  "3720263664": {
+   "key": "PASC548_San_Diego",
+   "imgs": [
+    {
+     "f": "efd2cea8-dcd7-11f1-8d99-8cdcd4b147d4.jpg",
+     "t": "Поднять флаг: San Diego"
+    }
+   ]
+  },
+  "3644766192": {
+   "key": "PASC620_Chesapeake",
+   "imgs": [
+    {
+     "f": "ca38df2e-2952-11ef-9fdd-8cdcd4b147d4.jpg",
+     "t": "Верфь ВМБ: строительство Chesapeake"
+    }
+   ]
+  },
+  "4074649584": {
+   "key": "PASD210_Lynch",
+   "imgs": [
+    {
+     "f": "63d172ca-49b7-11ef-842c-8cdcd4b147d4.jpg",
+     "t": "Армада. Lynch"
+    }
+   ]
+  },
+  "3762173936": {
+   "key": "PASD508_Kidd",
+   "imgs": [
+    {
+     "f": "1ec3f7aa-16fe-11f1-abce-8cdcd4b147d4.jpg",
+     "t": "Исторические корабли в Адмиралтействе: Kidd"
+    }
+   ]
+  },
+  "3759028208": {
+   "key": "PASD511_Stonewall",
+   "imgs": [
+    {
+     "f": "57a106d4-6961-11f1-9747-8cdcd4b147d4.jpg",
+     "t": "Верфь: Stonewall"
+    }
+   ]
+  },
+  "3752736752": {
+   "key": "PASD517_Mayo",
+   "imgs": [
+    {
+     "f": "d534f3c0-21a1-11f0-ac82-8cdcd4b147d4.jpg",
+     "t": "Yo Mayo... вот это корабль!"
+    }
+   ]
+  },
+  "3729668080": {
+   "key": "PASD539_Black_Benham",
+   "imgs": [
+    {
+     "f": "bc6777a4-d434-11f1-a7bc-8cdcd4b147d4.jpg",
+     "t": "У стен форта замечен Benham B"
+    }
+   ]
+  },
+  "3760175056": {
+   "key": "PBSA510_Malta",
+   "imgs": [
+    {
+     "f": "0a76a1b8-4afa-11ed-8888-ac162d70f4e4.jpg",
+     "t": "Malta в Адмиралтействе"
+    }
+   ]
+  },
+  "3741300688": {
+   "key": "PBSA528_Colossus",
+   "imgs": [
+    {
+     "f": "4ca1c9f4-ddc2-11ed-a7fe-8cdcd4b147d4.jpg",
+     "t": "Colossus и премиум контейнеры Royal Navy"
+    }
+   ]
+  },
+  "3765385168": {
+   "key": "PBSB505_Agincourt",
+   "imgs": [
+    {
+     "f": "3c4370e4-066e-11f1-82f3-8cdcd4b147d4.jpg",
+     "t": "Исторические корабли в Адмиралтействе: Agincourt"
+    }
+   ]
+  },
+  "3762239440": {
+   "key": "PBSB508_Vanguard",
+   "imgs": [
+    {
+     "f": "30ba36fa-bbe4-11f1-8718-8cdcd4b147d4.jpg",
+     "t": "Поднять флаг: Vanguard"
+    }
+   ]
+  },
+  "3749656528": {
+   "key": "PBSB520_Zeus",
+   "imgs": [
+    {
+     "f": "d674b09c-9b58-11ef-bcb1-8cdcd4b147d4.jpg",
+     "t": "Армада. На что способен Zeus?"
+    }
+   ]
+  },
+  "3739170768": {
+   "key": "PBSB530_Jellicoe",
+   "imgs": [
+    {
+     "f": "dc7866b8-5809-11f1-b1bd-8cdcd4b147d4.jpg",
+     "t": "Jellicoe к 110-летию Ютландского сражения"
+    }
+   ]
+  },
+  "3763255248": {
+   "key": "PBSC507_Belfast_1959",
+   "imgs": [
+    {
+     "f": "8fb4e83c-45ab-11ef-acae-8cdcd4b147d4.jpg",
+     "t": "Получите Belfast за 30 боёв"
+    }
+   ]
+  },
+  "3751720912": {
+   "key": "PBSC518_Tiger_1959",
+   "imgs": [
+    {
+     "f": "989c1eb6-d208-11f1-b7fa-8cdcd4b147d4.png",
+     "t": "Поднять флаг: Tiger '59"
+    }
+   ]
+  },
+  "3730749392": {
+   "key": "PBSC538_Hampshire",
+   "imgs": [
+    {
+     "f": "b8f76990-7f7e-11f1-a3b9-8cdcd4b147d4.jpg",
+     "t": "Больше кораблей в Адмиралтействе: Hampshire"
+    }
+   ]
+  },
+  "3720296272": {
+   "key": "PFSB548_Picardie",
+   "imgs": [
+    {
+     "f": "ada7fc44-3f6b-11ef-8fb4-8cdcd4b147d4.jpg",
+     "t": "Новый линкор Picardie и премиум контейнеры"
+    }
+   ]
+  },
+  "3761125200": {
+   "key": "PFSD509_Duperre",
+   "imgs": [
+    {
+     "f": "3b88d24a-469b-11f0-a8b2-8cdcd4b147d4.jpg",
+     "t": "Верфь ВМБ: строим Duperré"
+    }
+   ]
+  },
+  "4183766832": {
+   "key": "PGSB106_Bayern",
+   "imgs": [
+    {
+     "f": "fba29dda-c3e5-11ed-b676-8cdcd4b147d4.jpg",
+     "t": "Вступление в строй Bayern"
+    }
+   ]
+  },
+  "4181669680": {
+   "key": "PGSB108_Bismarck",
+   "imgs": [
+    {
+     "f": "cc8cfc20-0ac1-11ee-b802-8cdcd4b147d4.jpg",
+     "t": "Что вы знаете о Bismarck?"
+    }
+   ]
+  },
+  "3760142128": {
+   "key": "PGSB510_Lothringen",
+   "imgs": [
+    {
+     "f": "6aa53290-69cd-11ef-ae4a-8cdcd4b147d4.jpg",
+     "t": "Верфь: постройте себе Lothringen"
+    }
+   ]
+  },
+  "3720296240": {
+   "key": "PGSB548_Black_Odin",
+   "imgs": [
+    {
+     "f": "63ae2a2a-94f0-11ef-98ae-8cdcd4b147d4.jpg",
+     "t": "Odin B на Верфи Чёрной пятницы"
+    }
+   ]
+  },
+  "3762206512": {
+   "key": "PGSC508_Prinz_Eugen",
+   "imgs": [
+    {
+     "f": "6fa05d26-45b3-11ef-8654-8cdcd4b147d4.jpg",
+     "t": "Королевская битва: обзор боя на Prinz Eugen"
+    }
+   ]
+  },
+  "3741234992": {
+   "key": "PGSC528_Schill",
+   "imgs": [
+    {
+     "f": "1bf7a82c-52da-11ee-a6e3-8cdcd4b147d4.jpg",
+     "t": "Получите Schill за 13 недель"
+    }
+   ]
+  },
+  "3739137840": {
+   "key": "PGSC530_Wotan",
+   "imgs": [
+    {
+     "f": "e18b851a-76c0-11f1-85d3-8cdcd4b147d4.jpg",
+     "t": "Во мраке легенд: Wotan в Адмиралтействе"
+    }
+   ]
+  },
+  "3751687984": {
+   "key": "PGSD518_Z_35",
+   "imgs": [
+    {
+     "f": "8273f9ca-f88b-11f1-a623-e6c0487e3cd8.jpg",
+     "t": "Поднять флаг: Z-35"
+    }
+   ]
+  },
+  "3761157904": {
+   "key": "PHSC509_Van_Speijk",
+   "imgs": [
+    {
+     "f": "b2731366-2703-11ee-ad6b-8cdcd4b147d4.jpg",
+     "t": "Крейсеры Испании и Van Speijk в Адмиралтействе!"
+    }
+   ]
+  },
+  "3750672112": {
+   "key": "PISC519_Michelangelo",
+   "imgs": [
+    {
+     "f": "dfc1afe0-9354-11ee-83e6-8cdcd4b147d4.jpg",
+     "t": "Новогодняя Верфь: строим Michelangelo"
+    }
+   ]
+  },
+  "4276041424": {
+   "key": "PJSB018_Yamato_1944",
+   "imgs": [
+    {
+     "f": "f1609376-dd13-11ed-a54d-8cdcd4b147d4.jpg",
+     "t": "10 фактов о Yamato: знаете все?"
+    }
+   ]
+  },
+  "3761190608": {
+   "key": "PJSB509_Musashi",
+   "imgs": [
+    {
+     "f": "a372a00c-31d5-11ee-b3e1-8cdcd4b147d4.jpg",
+     "t": "Вступление в строй Musashi"
+    }
+   ]
+  },
+  "3719247568": {
+   "key": "PJSB549_Tsurugi",
+   "imgs": [
+    {
+     "f": "97b23370-6d78-11ee-b899-8cdcd4b147d4.jpg",
+     "t": "Армада. Tsurugi"
+    }
+   ]
+  },
+  "3698276048": {
+   "key": "PJSB569_Hakusan",
+   "imgs": [
+    {
+     "f": "25106c16-fd16-11f1-bf53-0a4a043aff64.jpg",
+     "t": "Всем собраться вокруг Hakusan: линкор с новым игровым снаряжением"
+    }
+   ]
+  },
+  "3687790288": {
+   "key": "PJSB579_Black_Hizen",
+   "imgs": [
+    {
+     "f": "a96e2a50-d2ca-11f1-b159-8cdcd4b147d4.jpg",
+     "t": "Нуарная Верфь: Hizen B"
+    }
+   ]
+  },
+  "3655251664": {
+   "key": "PJSC610_Kitakami",
+   "imgs": [
+    {
+     "f": "28c69b22-0b98-11ef-a2e2-8cdcd4b147d4.jpg",
+     "t": "Обновление 13.4. Ремонтный док и Kitakami"
+    }
+   ]
+  },
+  "3655218896": {
+   "key": "PJSD610_Natsukaze",
+   "imgs": [
+    {
+     "f": "3018dc3a-8a07-11ef-8ef5-8cdcd4b147d4.jpg",
+     "t": "Natsukaze. Торпеды, как лезвие"
+    }
+   ]
+  },
+  "3761190352": {
+   "key": "PRSB509_Navarin",
+   "imgs": [
+    {
+     "f": "515a03d8-d143-11ee-81b2-8cdcd4b147d4.jpg",
+     "t": "Армада. «Наварин»"
+    }
+   ]
+  },
+  "3749656016": {
+   "key": "PRSB520_Severomorsk",
+   "imgs": [
+    {
+     "f": "d4845a3a-dbaa-11ee-b6ca-8cdcd4b147d4.jpg",
+     "t": "Верфь Балтийского завода: строим «Североморск»"
+    },
+    {
+     "f": "de9afdca-da34-11ee-83d6-8cdcd4b147d4.jpg",
+     "t": "Обновление 13.2. «Североморск» на Верфи"
+    }
+   ]
+  },
+  "3719247312": {
+   "key": "PRSB549_Sovetskaya_Gruzia",
+   "imgs": [
+    {
+     "f": "f9c2aefa-4698-11f0-a8b2-8cdcd4b147d4.jpg",
+     "t": "Армада. Линкор «Грузия»"
+    }
+   ]
+  },
+  "3718198736": {
+   "key": "PRSB550_GDR",
+   "imgs": [
+    {
+     "f": "b8315e40-bd6c-11f1-862d-8cdcd4b147d4.jpg",
+     "t": "Белый линкор «ГДР»"
+    }
+   ]
+  },
+  "4293834192": {
+   "key": "PRSC001_Avrora_1917",
+   "imgs": [
+    {
+     "f": "c35c0e4a-0b4b-11ee-a869-8cdcd4b147d4.jpg",
+     "t": "Крейсер «Аврора». Акция в выходные"
+    }
+   ]
+  },
+  "3764303312": {
+   "key": "PRSC506_Molotov_1943",
+   "imgs": [
+    {
+     "f": "f3811690-452f-11f0-abdb-8cdcd4b147d4.jpg",
+     "t": "Вступление в строй крейсера «Молотов»"
+    }
+   ]
+  },
+  "3750671824": {
+   "key": "PRSC519_Scherbakov",
+   "imgs": [
+    {
+     "f": "169a7bb6-4366-11ef-9256-8cdcd4b147d4.jpg",
+     "t": "С Днём ВМФ: крейсер «Щербаков» и обновлённые контейнеры"
+    }
+   ]
+  },
+  "3739137488": {
+   "key": "PRSC530_Black_Smolensk",
+   "imgs": [
+    {
+     "f": "d0af7580-7e39-11ee-95f9-8cdcd4b147d4.jpg",
+     "t": "«Смоленск Ч». Он вернулся!"
+    }
+   ]
+  },
+  "3728651728": {
+   "key": "PRSC540_Moonsund_1965",
+   "imgs": [
+    {
+     "f": "92095874-f2e3-11f1-abac-22c585f65a03.jpg",
+     "t": "«Моонзунд» прорвался, и вы сможете"
+    }
+   ]
+  },
+  "3445536208": {
+   "key": "PRSC810_Komissar",
+   "imgs": [
+    {
+     "f": "ea930622-820a-11ee-9bc8-8cdcd4b147d4.jpg",
+     "t": "Армада. «Комиссар»"
+    }
+   ]
+  },
+  "4077794768": {
+   "key": "PRSD207_Minsk",
+   "imgs": [
+    {
+     "f": "acc89b40-55bc-11f0-8b2b-8cdcd4b147d4.jpg",
+     "t": "Камуфляж на «Минск» ко Дню Независимости РБ"
+    }
+   ]
+  },
+  "3762206128": {
+   "key": "PSSC508_Numancia",
+   "imgs": [
+    {
+     "f": "f41c54a4-40ca-11ee-a57b-8cdcd4b147d4.jpg",
+     "t": "Поиски Numancia в Адмиралтействе"
+    }
+   ]
+  },
+  "3761157488": {
+   "key": "PUSC509_Hector",
+   "imgs": [
+    {
+     "f": "21578fda-973c-11ed-8f01-ac162d70f4e4.jpg",
+     "t": "Бюро исследований: Hector"
+    }
+   ]
+  },
+  "3760108912": {
+   "key": "PUSC510_Brisbane",
+   "imgs": [
+    {
+     "f": "76602df0-b8d6-11ed-bbc0-ac162d70f4e4.jpg",
+     "t": "Повелительница морей: Brisbane и Matilda Kelly"
+    }
+   ]
+  },
+  "3761190224": {
+   "key": "PVSB509_Patagonia",
+   "imgs": [
+    {
+     "f": "5d3db1ac-b9c6-11ee-ba93-8cdcd4b147d4.jpg",
+     "t": "Patagonia и «Эскадра Пан-Америки» в Адмиралтействе"
+    }
+   ]
+  },
+  "3763254608": {
+   "key": "PVSC507_Nueve_de_Julio_1951",
+   "imgs": [
+    {
+     "f": "57c4da94-131e-11f1-b92d-8cdcd4b147d4.jpg",
+     "t": "Исторические корабли в Адмиралтействе: Nueve de Julio"
+    }
+   ]
+  },
+  "3760108880": {
+   "key": "PVSC510_Simon_Bolivar",
+   "imgs": [
+    {
+     "f": "e55618c2-2292-11f1-88fc-8cdcd4b147d4.jpg",
+     "t": "Верфь: Simón Bolívar"
+    }
+   ]
+  },
+  "3761190192": {
+   "key": "PWSB509_Karl_XIV_Johan",
+   "imgs": [
+    {
+     "f": "83eca54c-71d1-11ef-b907-8cdcd4b147d4.jpg",
+     "t": "Армада. Karl XIV Johan"
+    }
+   ]
+  },
+  "3750704432": {
+   "key": "PWSB519_Budapest",
+   "imgs": [
+    {
+     "f": "a03da254-a76d-11f1-98ec-8cdcd4b147d4.jpg",
+     "t": "Верфь: Budapest"
+    }
+   ]
+  },
+  "3762173232": {
+   "key": "PWSD508_Orkan",
+   "imgs": [
+    {
+     "f": "460c1204-c33b-11f1-92b7-8cdcd4b147d4.jpg",
+     "t": "Поднять флаг: Orkan"
+    }
+   ]
+  },
+  "3761124656": {
+   "key": "PWSD509_Velos",
+   "imgs": [
+    {
+     "f": "bfab6b8c-4e19-11ed-ab0f-8cdcd4b147d4.jpg",
+     "t": "Наследие Эллады: Velos в Адмиралтействе"
+    }
+   ]
+  },
+  "3751687472": {
+   "key": "PWSD518_Blyskawica_1963",
+   "imgs": [
+    {
+     "f": "f01b4780-f810-11ef-b270-8cdcd4b147d4.jpg",
+     "t": "Новый эсминец Błyskawica '63 и премиум контейнеры"
+    }
+   ]
+  },
+  "3761681712": {
+   "key": "PWSS508_Saldiray",
+   "imgs": [
+    {
+     "f": "0e6843c4-2442-11f1-a53e-8cdcd4b147d4.jpg",
+     "t": "Saldıray: первая в игре субмарина Европы"
+    }
+   ]
+  }
+ },
+ "rejected": [
+  "0224177e-8eac-11ee-af7b-8cdcd4b147d4.jpg",
+  "06541e86-0245-11ef-8969-8cdcd4b147d4.jpg",
+  "1424efb6-e984-11ed-9bc2-ac162d70f4e4.jpg",
+  "192a3a5e-15db-11f0-abb4-8cdcd4b147d4.jpg",
+  "1b0ea0b8-0074-11ee-ada4-8cdcd4b147d4.jpg",
+  "1b9f5ca0-34f6-11ee-9b39-8cdcd4b147d4.jpg",
+  "27732974-82d3-11ed-aab0-8cdcd4b147d4.jpg",
+  "2ba76ea2-8d6a-11f0-96ca-8cdcd4b147d4.jpg",
+  "2bd9a2f6-cedf-11ed-a1d9-ac162d70f4e4.jpg",
+  "2c52163e-1d98-11ee-be3f-8cdcd4b147d4.png",
+  "2e6db3e6-a099-11ed-b455-8cdcd4b147d4.jpg",
+  "2f13a564-0087-11ee-abe8-8cdcd4b147d4.jpg",
+  "3a8fdff2-9b50-11ee-9a89-8cdcd4b147d4.jpg",
+  "3b13e42a-4909-11ef-aff4-8cdcd4b147d4.jpg",
+  "414ce534-e140-11ee-9eab-8cdcd4b147d4.jpg",
+  "4cd2f25a-e798-11ee-9e9c-8cdcd4b147d4.jpg",
+  "4df5fc20-9d68-11ed-a750-ac162d70f4e4.jpg",
+  "59a9c2ea-3533-11ef-84e6-8cdcd4b147d4.jpg",
+  "5c8fcc16-563f-11ef-a3ed-8cdcd4b147d4.jpg",
+  "5c94c204-d867-11ed-ad2c-8cdcd4b147d4.jpg",
+  "60b8ff34-ee8c-11ef-b484-8cdcd4b147d4.jpg",
+  "60be4044-064c-11ef-aa60-8cdcd4b147d4.jpg",
+  "6477b990-be68-11ed-817d-8cdcd4b147d4.jpg",
+  "6f095fd8-bc2f-11ee-aa41-8cdcd4b147d4.jpg",
+  "6ff7d4b4-d1c8-11f0-8c1b-8cdcd4b147d4.jpg",
+  "71003098-1cc2-11ef-a2da-8cdcd4b147d4.jpg",
+  "73cc0518-ddda-11ed-b81e-ac162d70f4e4.jpg",
+  "75ee5d08-0541-11ee-90c9-8cdcd4b147d4.jpg",
+  "765ce170-6d7d-11ee-9d41-8cdcd4b147d4.jpg",
+  "78f064a4-5a94-11ed-aadd-ac162d70f4e4.jpg",
+  "7da19734-bc0f-11ed-bfef-8cdcd4b147d4.jpg",
+  "7e0ae9ce-f70e-11ee-907f-8cdcd4b147d4.jpg",
+  "7fa735d8-b0dc-11f0-a85d-8cdcd4b147d4.jpg",
+  "821c592c-2f9e-11ee-a0ca-8cdcd4b147d4.jpg",
+  "82a76698-1978-11ee-a746-8cdcd4b147d4.png",
+  "8419f806-3a75-11ee-9a85-8cdcd4b147d4.jpg",
+  "850e6f1e-3315-11ef-94fe-8cdcd4b147d4.jpg",
+  "8b0bba24-6e38-11f1-9cc7-8cdcd4b147d4.jpg",
+  "8f4fb572-6fea-11ed-9ea9-ac162d70f4e4.jpg",
+  "935cb510-e4d5-11ed-8c9a-8cdcd4b147d4.jpg",
+  "9893ea84-9e3b-11ed-baf7-8cdcd4b147d4.jpg",
+  "9d387c02-1bfe-11ef-892e-8cdcd4b147d4.jpg",
+  "a42720c6-5374-11ed-83c8-ac162d70f4e4.jpg",
+  "a4292c36-f8a0-11ee-9318-8cdcd4b147d4.jpg",
+  "ae943ce0-cef4-11ee-856a-8cdcd4b147d4.jpg",
+  "b718e774-6127-11ef-bbc7-8cdcd4b147d4.jpg",
+  "b90e93a6-5ea1-11ed-96c0-8cdcd4b147d4.jpg",
+  "b9619c10-3a86-11ee-b7bf-8cdcd4b147d4.jpg",
+  "c58aa5f0-a3f3-11ee-9192-8cdcd4b147d4.jpg",
+  "ca4f023a-bc25-11ee-8d8b-8cdcd4b147d4.jpg",
+  "cba5c52a-e294-11ee-b85e-8cdcd4b147d4.jpg",
+  "cd33bdca-c408-11ee-8f88-8cdcd4b147d4.jpg",
+  "d00ab9d2-036e-11ee-9066-ac162d70f4e4.jpg",
+  "d17bca76-7d55-11ed-be8c-8cdcd4b147d4.jpg",
+  "d20c2176-7071-11f1-8d9e-8cdcd4b147d4.jpg",
+  "d7fe06d0-3522-11ef-bdc5-8cdcd4b147d4.jpg",
+  "dcd66c1e-66c9-11ef-af96-8cdcd4b147d4.jpg",
+  "e5f8c24c-091d-11ef-8d78-8cdcd4b147d4.jpg",
+  "e840f9f6-7185-11ed-8040-ac162d70f4e4.jpg",
+  "e971df2a-2ed5-11ef-aeab-8cdcd4b147d4.jpg",
+  "eae6a5b6-48cb-11ee-a7ad-8cdcd4b147d4.jpg",
+  "edb753a8-c7fc-11ed-a6fb-8cdcd4b147d4.jpg",
+  "ef9f51ac-8da5-11ed-9067-8cdcd4b147d4.jpg",
+  "f28da06c-f708-11ee-8786-8cdcd4b147d4.jpg",
+  "f40b6966-4ff4-11ef-afca-8cdcd4b147d4.jpg",
+  "f803c2a8-c570-11ed-9bcb-8cdcd4b147d4.jpg",
+  "f9d7fc62-1687-11ee-9553-8cdcd4b147d4.png",
+  "fcc4681c-b696-11ed-be5e-ac162d70f4e4.jpg",
+  "fe0caac0-812d-11ed-b4b4-8cdcd4b147d4.jpg"
+ ]
+}

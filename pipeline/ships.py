@@ -1152,6 +1152,35 @@ def merge_art(ships: list[dict], art: dict[int, list[str]]) -> int:
     return n
 
 
+NEWS_RE = re.compile(r"[0-9a-f-]{36}\.(?:jpg|png)")
+
+
+def load_news_art(path: str) -> dict[int, list[str]]:
+    """人工核对过的官网新闻插画（pipeline/news_art.json）：船 ID → cdn-static.korabli.su/media/image/ 下的文件名。"""
+    out: dict[int, list[str]] = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            for sid, v in (json.load(fh).get("ships") or {}).items():
+                fs = [x["f"] for x in v.get("imgs") or [] if NEWS_RE.fullmatch(x.get("f") or "")]
+                if fs and sid.isdigit():
+                    out[int(sid)] = fs
+    return out
+
+
+def apply_news_art(ships: list[dict], news: dict[int, list[str]]) -> int:
+    """按 news_art.json 重写每艘船的 news（以文件为准：删掉的也会去掉），返回改了几艘。"""
+    n = 0
+    for s in ships:
+        want = news.get(s["id"])
+        if want != s.get("news"):
+            if want:
+                s["news"] = want
+            else:
+                s.pop("news", None)
+            n += 1
+    return n
+
+
 def apply_images(ships: list[dict], imgs: dict[int, str]) -> int:
     """把船图校验码写进每艘船的 img，返回改了几艘。imgs 为空（接口没连上）时不动，沿用上一版。"""
     n = 0

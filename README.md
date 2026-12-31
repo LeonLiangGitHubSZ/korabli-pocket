@@ -40,7 +40,7 @@ npm run build
 | 主炮 / 副炮前后齐射角、鱼雷前后最小射界、主炮落角 | [浩舰](https://iwarship.net/wowsdb/)（游戏参数里没有炮塔、发射管朝向，算不出来，直接用浩舰的值） |
 | 俄文船名、战绩 | 俄服官网接口 vortex.korabli.su |
 | 详情页船图 | 官网舰船列表的 `icons.large`，网页直接从 glossary.korabli.su 加载，不进仓库 |
-| 详情页插画 | 官方商店 armory.korabli.su 商品的宣传图（金币船 / 特殊船），每天收集一次、累积保留，网页直接从 ops-media.korabli.su 加载 |
+| 详情页插画 | 官方商店 armory.korabli.su 商品的宣传图（金币船 / 特殊船），每天收集一次、累积保留，每 30 天从网页存档补已下架的；官网新闻头图里人工核对过的（`pipeline/news_art.json`）。网页直接从官方图片服务器加载 |
 | PR 期望值 | [wows-numbers](https://wows-numbers.com)（国际服数据，俄服独有的船没有） |
 | 单船榜 | yuyuko（只含它收录的账号，不是全服） |
 

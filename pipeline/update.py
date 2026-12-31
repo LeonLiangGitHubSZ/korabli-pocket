@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -165,6 +166,48 @@ def add_iwarship(current: list[dict], old_ships: list[dict], work: str, iw_ver: 
     return iw_ver if found else None
 
 
+def wayback_art(current: list[dict], max_snapshots: int = 40, budget_s: int = 900) -> tuple[int, bool]:
+    """从网页存档里的旧商店页面收插画（已下架的船），返回（新增了几艘, 是否连上了存档网站）。
+    只收现在还打得开的图；出错不影响其余步骤。"""
+    t0 = time.time()
+    try:
+        snaps = sources.wayback_snapshots(max_snapshots)
+    except Exception as e:
+        print("网页存档查询失败：%s" % e)
+        return 0, False
+    if not snaps:
+        print("网页存档：没查到快照（可能连不上）")
+        return 0, False
+    found: dict[int, list[str]] = {}
+    parsed = 0
+    for ts, page in snaps:
+        if time.time() - t0 > budget_s:
+            print("网页存档：超过 %d 秒，先停在这里（下个月接着翻）" % budget_s)
+            break
+        try:
+            st = sources.wayback_state(ts, page)
+        except Exception as e:
+            print("网页存档 %s 读取失败：%s" % (ts, e))
+            continue
+        if not st:
+            continue
+        parsed += 1
+        for sid, fs in ships.armory_art(st).items():
+            lst = found.setdefault(sid, [])
+            lst += [f for f in fs if f not in lst]
+    have = {s["id"]: {x.rsplit(".", 2)[1] for x in s.get("art") or []} for s in current}
+    ok: dict[int, list[str]] = {}
+    for sid, fs in found.items():
+        if sid not in have:
+            continue
+        for f in fs:
+            if f.rsplit(".", 2)[1] not in have[sid] and sources.url_ok(sources.ARMORY_IMG + f):
+                ok.setdefault(sid, []).append(f)
+    n = ships.merge_art(current, ok)
+    print("网页存档：快照 %d 份（能解析 %d 份），旧商店插画涉及 %d 艘，新增 %d 艘" % (len(snaps), parsed, len(found), n))
+    return n, True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True, help="输出目录（public/data）")
@@ -249,6 +292,7 @@ def main():
     else:
         print("舰船数据没有变化（%s）" % meta.get("gameVersion"))
 
+    checked_wb = False
     # ---- 船图地址：每天对一遍。官方换图后地址里的校验码会变，旧地址可能打不开，游戏数据没变也要跟着改
     # ---- 商店插画：每天看一遍官方商店，新上架的船把插画收进来（累积，下架不删）
     if current:
@@ -261,7 +305,18 @@ def main():
             art = {}
             print("官方商店读取失败（插画沿用上一版）：%s" % e)
         n_art = ships.merge_art(fresh, art)
-        if n_img or n_art:
+        # 已下架船的商店插画：每 30 天去网页存档翻一次旧的商店页面，图片现在还打得开才收
+        last_wb = meta.get("waybackChecked")
+        # 本机用 --inputs 重建时不查（开发机的网络连不上存档网站，也不能替线上记下“已检查”）
+        if not a.inputs and (a.force or not last_wb or dt.datetime.fromisoformat(last_wb) < dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=30)):
+            n_wb, reached = wayback_art(fresh)
+            n_art += n_wb
+            if reached:
+                meta["waybackChecked"] = now
+                checked_wb = True
+        # 官网新闻插画：以 pipeline/news_art.json（人工核对过的）为准
+        n_news = ships.apply_news_art(fresh, ships.load_news_art(os.path.join(HERE, "news_art.json")))
+        if n_img or n_art or n_news:
             current = fresh
             ships.write_ships(ships_path, current, meta.get("gameVersion") or old.get("version") or "", with_plates=False)
             meta["shipsUpdated"] = now
@@ -269,7 +324,9 @@ def main():
                 changes.append("船图地址更新 %d 艘" % n_img)
             if n_art:
                 changes.append("商店插画新增 %d 艘" % n_art)
-            print("船图地址更新 %d 艘，商店插画新增 %d 艘" % (n_img, n_art))
+            if n_news:
+                changes.append("新闻插画更新 %d 艘" % n_news)
+            print("船图地址更新 %d 艘，商店插画新增 %d 艘，新闻插画更新 %d 艘" % (n_img, n_art, n_news))
 
     # ---- PR 期望值（每 7 天一次）
     last = meta.get("prChecked")
@@ -291,7 +348,7 @@ def main():
             print("PR 期望值下载失败（继续用上一份）：%s" % e)
 
     # changed = 需要提交（含只更新了检查时间，避免每天重复去取）；deploy = 数据有变化，需要重新发布网页
-    changed = bool(changes) or checked_only or meta_only
+    changed = bool(changes) or checked_only or meta_only or checked_wb
     if changed:
         write_json(meta_path, meta)
     quiet = (["检查 PR 期望值（无变化）"] if checked_only else []) + (["记下浩舰数据版本 %s" % meta.get("iwVersion")] if meta_only else [])

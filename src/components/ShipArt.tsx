@@ -1,5 +1,6 @@
 // 船图：直接从官方图片服务器加载，图不进仓库。
 //   - 插画：俄服官方商店（Armory）里金币船 / 特殊船商品的宣传图（2560×1440），只有在商店上架过的船才有（ships.json 的 art）。
+//   - 新闻插画：俄服官网新闻的头图里人工核对过的（pipeline/news_art.json，1200×790），造船厂船、活动船多。
 //   - 渲染图：官网 vortex 舰船列表的大图（870×512 透明底的港口渲染图），每艘船都有（ships.json 的 img）。
 // 详情页顶部显示第一张（有插画先放插画），点开全屏欣赏：双指缩放、拖动、双击放大 / 还原、左右滑动换图，电脑上可以用滚轮和方向键。
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type WheelEvent as RWheelEvent } from "react";
@@ -8,19 +9,23 @@ import type { Ship } from "../data/types";
 
 export const RENDER_HOST = "https://glossary.korabli.su/icons/vehicle/large/";
 export const ARMORY_HOST = "https://ops-media.korabli.su/armory/images/";
+export const NEWS_HOST = "https://cdn-static.korabli.su/media/image/";
 
-export interface Slide { src: string; kind: "art" | "render" }
+export interface Slide { src: string; kind: "art" | "news" | "render" }
 
-export function shipSlides(s: Pick<Ship, "idx" | "img" | "art">): Slide[] {
+export function shipSlides(s: Pick<Ship, "idx" | "img" | "art" | "news">): Slide[] {
   const out: Slide[] = [];
   for (const a of [...(s.art ?? [])].reverse()) { // 新收的插画放前面
     if (/^[\w.-]+\.[0-9a-f]{32}\.jpg$/.test(a)) out.push({ src: ARMORY_HOST + a, kind: "art" });
+  }
+  for (const f of s.news ?? []) {
+    if (/^[0-9a-f-]{36}\.(jpg|png)$/.test(f)) out.push({ src: NEWS_HOST + f, kind: "news" });
   }
   if (s.img && /^[0-9a-f]{64}$/.test(s.img)) out.push({ src: `${RENDER_HOST}${s.idx}_${s.img}.png`, kind: "render" });
   return out;
 }
 
-const KIND_ZH = { art: "官方商店插画", render: "港口渲染图" } as const;
+const KIND_ZH = { art: "官方商店插画", news: "官网新闻插画", render: "港口渲染图" } as const;
 
 export function ShipArt({ ship, name }: { ship: Ship; name: string }) {
   const all = shipSlides(ship);
