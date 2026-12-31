@@ -11,7 +11,7 @@ export function AboutPage({ store }: { store: ShipStore }) {
   const [check, setCheck] = useState("");
   return (
     <>
-      <Scene variant="lighthouse" title="关于" tag="ABOUT · KORABLI POCKET" sub="版本、数据更新和数据来源" />
+      <Scene variant="compass" title="关于" tag="ABOUT · KORABLI POCKET" sub="版本、数据更新和数据来源" />
       <section className="card">
         <h2>Korabli Pocket</h2>
         <div className="kv">

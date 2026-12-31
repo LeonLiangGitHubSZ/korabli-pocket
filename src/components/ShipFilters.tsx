@@ -6,7 +6,7 @@ import { ROMAN } from "../lib/format";
 export const TYPES: [string, string][] = [
   ["Battleship", "战列"], ["Cruiser", "巡洋"], ["Destroyer", "驱逐"], ["AirCarrier", "航母"], ["Submarine", "潜艇"],
 ];
-export const TYPE_ICON: Record<string, string> = { Battleship: "🛡", Cruiser: "⚔", Destroyer: "⚡", AirCarrier: "✈", Submarine: "◒" };
+export const TYPE_ICON: Record<string, string> = { Battleship: "◆", Cruiser: "◈", Destroyer: "▲", AirCarrier: "▬", Submarine: "◒" };
 
 export interface ShipFilter {
   tiers: Set<number>;
