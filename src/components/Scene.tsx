@@ -1,6 +1,6 @@
 // 页面顶部的横幅（纯装饰），三张写实风格的海景插画，全部自己用路径和渐变画，不用游戏素材：
-//   对比页 sunset = 海上落日：分层晚霞、太阳光晕、按透视排列的波纹和阳光反光、海平线上的战舰剪影、右边两棵椰树（逆光轮廓）
-//   战绩页 night  = 夜海：星空、月亮和月光反光、远处亮着灯的船，右边一台雷达
+//   对比页 sunset = 海上落日：分层晚霞、太阳光晕、按透视排列的波纹和阳光反光、海平线上的彼得罗巴甫洛夫斯克剪影、右边三棵海报式椰树
+//   战绩页 night  = 夜海：星空、月亮和月光反光、远处亮着灯的彼得罗巴甫洛夫斯克，右边一台雷达
 //   关于页 lighthouse = 蓝调时刻的灯塔：岬角礁石、灯塔（受光面 + 红色环带）、旋转的光束、拍岸的浪
 // 2026-12-31 主人说之前那版“做出的感觉卡通”（元素没问题，是画得粗糙），所以这版重在细节：
 //   多段渐变、柔光（径向渐变，不用模糊滤镜）、按透视变化的间距和大小、逆光轮廓、一层很淡的颗粒。
@@ -78,45 +78,61 @@ function stars(seed: number, n: number, maxY: number) {
   return <g fill="#e8eefc">{out}</g>;
 }
 
-/** 椰树：弯曲变细的树干（向光一侧描一道暖色轮廓）+ 一圈下垂的羽状叶（主脉 + 两侧小叶） */
-function palm(seed: number, bx: number, by: number, h: number, lean: number, rim: string) {
+/** 二次贝塞尔：点和切线方向 */
+const qb = (p0: Pt, p1: Pt, p2: Pt, t: number): Pt => [
+  (1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+  (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1],
+];
+const qd = (p0: Pt, p1: Pt, p2: Pt, t: number): Pt => {
+  const x = 2 * (1 - t) * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]), y = 2 * (1 - t) * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+  const l = Math.hypot(x, y) || 1;
+  return [x / l, y / l];
+};
+
+/** 椰树（海报式剪影，参考 GTA 宣传画那种利落的椰树）：
+ *  细长、微弯的树干，根部略粗（向光一侧描一道暖色轮廓）；
+ *  树冠 13 片叶子从左往右扇形展开、越平伸垂得越厉害，另有 2 片枯叶往下耷拉；
+ *  每片叶子由几十片尖三角小叶拼成实心剪影（小叶朝叶尖方向斜、再往下垂），三角形统一绕向，填充时连成一片 */
+function palm(seed: number, bx: number, by: number, h: number, lean: number, bend: number, rim: string) {
   const r = rng(seed);
-  const top: Pt = [bx + lean, by - h], ctl: Pt = [bx + lean * 0.15, by - h * 0.55];
-  const q = (t: number): Pt => [
-    (1 - t) * (1 - t) * bx + 2 * (1 - t) * t * ctl[0] + t * t * top[0],
-    (1 - t) * (1 - t) * by + 2 * (1 - t) * t * ctl[1] + t * t * top[1],
-  ];
+  const base: Pt = [bx, by], top: Pt = [bx + lean, by - h], ctl: Pt = [bx + lean * 0.2 + bend, by - h * 0.55];
   const left: Pt[] = [], right: Pt[] = [];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16, [x, y] = q(t), [x2, y2] = q(Math.min(1, t + 0.01));
-    const dx = x2 - x, dy = y2 - y, l = Math.hypot(dx, dy) || 1, w = 2.1 - 1.2 * t + (i % 3 === 0 ? 0.15 : 0); // 一节一节微微鼓起
-    left.push([x - (dy / l) * w, y + (dx / l) * w]);
-    right.push([x + (dy / l) * w, y - (dx / l) * w]);
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, [x, y] = qb(base, ctl, top, t), [ux, uy] = qd(base, ctl, top, t);
+    const w = 0.85 + 1.1 * Math.pow(1 - t, 3);
+    left.push([x + uy * w, y - ux * w]);
+    right.push([x - uy * w, y + ux * w]);
   }
   const trunk = "M" + [...left, ...[...right].reverse()].map(([x, y]) => `${f1(x)} ${f1(y)}`).join("L") + "Z";
-  const rimD = "M" + left.map(([x, y]) => `${f1(x + 0.3)} ${f1(y)}`).join("L");
+  const rimD = "M" + left.slice(0, 19).map(([x, y]) => `${f1(x)} ${f1(y)}`).join("L");
 
-  let spines = "", leaves = "";
-  const n = 11;
-  for (let i = 0; i < n; i++) {
-    const a = Math.PI + (i / (n - 1)) * Math.PI + (r() - 0.5) * 0.25; // 从左到右扇形展开
-    const L = 15 + r() * 9, dx = Math.cos(a), dy = Math.sin(a);
-    const droop = L * (0.35 + 0.35 * (1 - Math.abs(dy))); // 越平伸的叶子垂得越厉害
-    const p0 = top, p1: Pt = [top[0] + dx * L * 0.55, top[1] + dy * L * 0.55 - L * 0.12], p2: Pt = [top[0] + dx * L, top[1] + dy * L * 0.5 + droop];
+  let tris = "";
+  const tri = (a: Pt, b: Pt, c: Pt) => {
+    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) [b, c] = [c, b]; // 统一绕向
+    tris += `M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}L${f1(c[0])} ${f1(c[1])}Z`;
+  };
+  let spines = "";
+  const fronds: [number, number][] = [];
+  for (let i = 0; i < 13; i++) fronds.push([Math.PI + 0.3 - (i / 12) * (Math.PI + 0.6) + (r() - 0.5) * 0.18, 17 + r() * 9]);
+  fronds.push([Math.PI * 0.64, 10 + r() * 3], [Math.PI * 0.38, 9 + r() * 3]); // 往下耷拉的枯叶（y 轴朝下，π/2 是正下方）
+  for (const [ang, L] of fronds) {
+    const dx = Math.cos(ang), dy = -Math.sin(ang); // 上面算角度时 y 朝上，这里翻成屏幕坐标
+    const hang = dy > 0.3; // 枯叶
+    const up = Math.max(0, -dy);
+    const droop = hang ? L * 0.2 : L * (0.3 + 0.55 * (1 - up));
+    const p0 = top, p1: Pt = [top[0] + dx * L * 0.5, top[1] + dy * L * 0.5 - L * 0.16 * (hang ? 0 : 1)], p2: Pt = [top[0] + dx * L, top[1] + dy * L + droop];
     spines += `M${f1(p0[0])} ${f1(p0[1])}Q${f1(p1[0])} ${f1(p1[1])} ${f1(p2[0])} ${f1(p2[1])}`;
-    for (let k = 2; k <= 13; k++) {
-      const t = k / 14;
-      const x = (1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0];
-      const y = (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1];
-      const tx = 2 * (1 - t) * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]), ty = 2 * (1 - t) * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
-      const tl = Math.hypot(tx, ty) || 1, ux = tx / tl, uy = ty / tl;
-      const ll = (5.5 * Math.sin(Math.PI * Math.min(1, t * 1.15)) + 1) * (0.8 + r() * 0.4);
+    const K = 18, lf = L * (hang ? 0.22 : 0.3);
+    for (let k = 1; k <= K; k++) {
+      const t = k / (K + 1), [ux, uy] = qd(p0, p1, p2, t);
+      const b0 = qb(p0, p1, p2, Math.max(0, t - 0.025)), b1 = qb(p0, p1, p2, Math.min(1, t + 0.03)), mid = qb(p0, p1, p2, Math.min(1, t + 0.06));
+      const len = lf * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.55) * (0.8 + r() * 0.4);
       for (const s of [1, -1]) {
-        // 小叶朝前斜约 43° 再往下垂一点
-        const c = Math.cos(0.75), sn = Math.sin(0.75) * s;
-        const lx = ux * c - uy * sn, ly = ux * sn + uy * c + 0.55;
-        const m = Math.hypot(lx, ly);
-        leaves += `M${f1(x)} ${f1(y)}l${f1((lx / m) * ll)} ${f1((ly / m) * ll)}`;
+        const nx = -uy * s, ny = ux * s;
+        let ddx = ux * 0.6 + nx * 0.75, ddy = uy * 0.6 + ny * 0.75 + 0.5; // 朝叶尖斜 + 往下垂
+        const m = Math.hypot(ddx, ddy);
+        ddx /= m; ddy /= m;
+        tri(b0, b1, [mid[0] + ddx * len, mid[1] + ddy * len]);
       }
     }
   }
@@ -124,19 +140,34 @@ function palm(seed: number, bx: number, by: number, h: number, lean: number, rim
   return (
     <g>
       <path d={trunk} />
-      <path d={rimD} fill="none" stroke={rim} strokeWidth={0.5} />
+      <path d={rimD} fill="none" stroke={rim} strokeWidth={0.45} />
       <g className="sway" style={style}>
-        <path d={spines} fill="none" stroke="#06070b" strokeWidth={0.9} />
-        <path d={leaves} fill="none" stroke="#06070b" strokeWidth={0.55} strokeLinecap="round" />
-        <circle cx={f1(top[0] - 1.2)} cy={f1(top[1] + 1.6)} r={1.1} />
-        <circle cx={f1(top[0] + 1)} cy={f1(top[1] + 1.9)} r={1} />
+        <path d={tris} />
+        <path d={spines} fill="none" stroke="#06070b" strokeWidth={0.7} strokeLinecap="round" />
+        <ellipse cx={f1(top[0])} cy={f1(top[1] + 1)} rx={2.2} ry={1.4} />
+        <circle cx={f1(top[0] - 1.3)} cy={f1(top[1] + 2.2)} r={1} />
+        <circle cx={f1(top[0] + 1.1)} cy={f1(top[1] + 2.4)} r={0.95} />
       </g>
     </g>
   );
 }
 
-/** 海平线上的战舰剪影（长约 48、高约 10；示意，不是哪艘真船），船头朝右 */
-const WARSHIP = "M0 0L2.5-2.6H9V-3.6H13.4V-2.6H15.5V-4.4H18V-6.2H19.6V-10H20.4V-6.2H22.6V-4.4H24.2L24.9-7.6H27.1L27.6-4.4H30V-2.6H33V-3.8H37.4V-2.6H44.5L48-1.6L46.2 0ZM9-3.2H5.4V-2.9H9ZM37.4-3.4H40.6V-3.1H37.4Z";
+/** 海平线上的战舰剪影：10 级苏联重巡彼得罗巴甫洛夫斯克（自己照布局画的示意，不是游戏模型）。
+ *  长 120、高约 24（画的时候缩到一半），船头朝右：船艏前倾、舷弧往前抬；三座三联 220 mm 炮塔前二（背负式）后一；
+ *  前部塔式舰桥 + 前桅，中间一根大烟囱，烟囱后主桅，后部上层建筑。分成几块各画一个 path，叠在一起不会镂空 */
+const CRUISER = [
+  "M3 0L0.6-4.1L40-4.4L80-4.7Q104-5 114-6.5L120-7.3L116.5-3.2L112.5 0Z", // 船体
+  "M27.2-4.3V-6.3Q27.2-7 25.8-7H19.2L17.6-5.9V-4.3Z", "M17.8-6.3H9.2V-5.8H17.8Z", // 3 号炮塔（朝后）
+  "M30-4.4V-7.6H33V-9.4H37.2V-7.6H40V-4.4Z", "M33.6-9.4V-10.8H36.6V-9.4Z", // 后部上层建筑、后指挥仪
+  "M41.6-4.4V-19H42.3V-4.4Z", "M39.8-16.2H44.2V-15.7H39.8Z", // 主桅
+  "M40-4.4V-8.2H64V-4.6Z", "M56-8.2V-9.6H59.6V-8.2Z", // 舯部上层建筑、副炮
+  "M48.6-8.2L47.2-15.6H55.4L57.2-8.2Z", "M46.8-16.4H55.9V-15.3H46.8Z", // 烟囱和烟囱帽
+  "M62-4.6V-9.4H77V-4.6Z", "M65.5-9.4V-13H75V-9.4Z", "M63.4-12.5H76.6V-11.7H63.4Z", "M67-13V-15.4H73.4V-13Z", "M67.8-15.4V-16.7H72.6V-15.4Z", // 塔式舰桥
+  "M70-16.7V-23.5H70.7V-16.7Z", "M68.3-21H72.4V-20.5H68.3Z", // 前桅
+  "M80-4.7V-6.8H88.2V-4.8Z", "M78.8-6.8V-8.8Q78.8-9.5 80.3-9.5H86.9L88.6-8.2V-6.8Z", "M88.4-8.7H97.8V-8.2H88.4Z", // 2 号炮塔（背负）
+  "M91.2-4.9V-6.8Q91.2-7.5 92.6-7.5H99.1L100.8-6.3V-5.1Z", "M100.6-6.7H109.6V-6.2H100.6Z", // 1 号炮塔
+];
+const Cruiser = ({ fill }: { fill: string }) => <g fill={fill}>{CRUISER.map((d) => <path key={d} d={d} />)}</g>;
 
 /** 颗粒：一层很淡的噪点，压掉矢量图的“塑料感”（静态，不参与动画） */
 function Grain({ id }: { id: string }) {
@@ -209,15 +240,16 @@ function Sunset() {
       {waves(7, "rgba(255,196,140,.14)", "rgba(10,8,16,.35)")}
       {glitter(3, sx, "#ffd8a0", 3, 46)}
       {/* 战舰剪影 + 水里很淡的倒影 */}
-      <g transform={`translate(178 ${HY})`} fill="#2b1c27">
-        <path d={WARSHIP} />
-        <path d={WARSHIP} transform="scale(1 -.5)" opacity=".25" />
+      <g transform={`translate(168 ${HY}) scale(.5)`}>
+        <Cruiser fill="#2b1c27" />
+        <g transform="scale(1 -.45)" opacity=".22"><Cruiser fill="#2b1c27" /></g>
       </g>
-      {/* 右下角沙地 + 两棵椰树（逆光剪影） */}
-      <path d={`M330 ${H}Q352 ${H - 9} 376 ${H - 10}T${W} ${H - 13}V${H}Z`} fill="#07080c" />
+      {/* 右下角沙洲 + 三棵椰树（逆光剪影，高矮、弯度各不相同） */}
+      <path d={`M318 ${H}Q340 ${H - 8} 366 ${H - 9}T${W} ${H - 13}V${H}Z`} fill="#07080c" />
       <g fill="#07080c">
-        {palm(11, 364, H - 9, 64, -16, "rgba(255,170,100,.45)")}
-        {palm(5, 384, H - 12, 50, -6, "rgba(255,170,100,.35)")}
+        {palm(23, 396, H - 12, 42, -3, 2, "rgba(255,170,100,.3)")}
+        {palm(11, 354, H - 7, 74, -20, 7, "rgba(255,170,100,.5)")}
+        {palm(5, 377, H - 10, 58, 7, -5, "rgba(255,170,100,.38)")}
       </g>
       {grainRect("ss-grain")}
     </svg>
@@ -265,15 +297,17 @@ function Night() {
       {waves(17, "rgba(170,195,225,.10)", "rgba(0,0,0,.35)")}
       {glitter(9, mx, "#cfdcec", 2, 30, 0.55)}
       {/* 远处的船：剪影 + 几盏灯（桅灯慢慢闪）+ 灯在水里的倒影 */}
-      <g transform={`translate(132 ${HY})`}>
-        <path d={WARSHIP} fill="#03050a" />
+      <g transform={`translate(122 ${HY}) scale(.5)`}>
+        <Cruiser fill="#03050a" />
         <g fill="#ffd78a">
-          <circle cx="20" cy="-10.4" r=".55" className="tw a" />
-          <circle cx="16" cy="-4.9" r=".35" />
-          <circle cx="23" cy="-4.9" r=".35" />
-          <circle cx="40" cy="-2" r=".3" opacity=".8" />
+          <circle cx="70.35" cy="-23.6" r="1.1" className="tw a" />
+          <circle cx="66.5" cy="-12.1" r=".6" />
+          <circle cx="70" cy="-12.1" r=".6" />
+          <circle cx="73.5" cy="-12.1" r=".6" />
+          <circle cx="36" cy="-8" r=".55" opacity=".8" />
+          <circle cx="2" cy="-3.4" r=".6" opacity=".8" />
         </g>
-        <path d="M20 1.5v6M16 1v3.5M23 1v3.5" stroke="#ffd78a" strokeWidth=".4" opacity=".25" />
+        <path d="M70 3v12M66.5 2v6M73.5 2v6M2 2v5" stroke="#ffd78a" strokeWidth=".8" opacity=".22" />
       </g>
       {grainRect("nt-grain")}
     </svg>
