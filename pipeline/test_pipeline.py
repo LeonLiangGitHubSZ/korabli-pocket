@@ -467,6 +467,33 @@ class DataTest(unittest.TestCase):
             self.assertTrue(s["zh"], s["key"])
             self.assertTrue(s["cons"], s["key"])
 
+    def test_images(self):
+        for s in self.data["ships"]:
+            self.assertRegex(s.get("img") or "", r"^[0-9a-f]{64}$", s["key"])
+
+
+class ImageTest(unittest.TestCase):
+    """船图：只收 vehicle/large/<编号>_<校验码>.png，编号要和船名前缀一致；接口没连上时不动上一版。"""
+
+    def test_load_and_apply(self):
+        h = "ab" * 32
+        data = {"data": {
+            "1": {"name": "PRSC310_Petropavlovsk", "icons": {"large": "vehicle/large/PRSC310_%s.png" % h}},
+            "2": {"name": "PRSC310_Other", "icons": {"large": "vehicle/large/PJSB018_%s.png" % h}},
+            "3": {"name": "PASB018_X", "icons": {"large": "https://evil.example/x.png"}},
+        }}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "v.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+            imgs = ships.load_images(path)
+        self.assertEqual(imgs, {1: h})
+        sh = [{"id": 1}, {"id": 4, "img": "cd" * 32}]
+        self.assertEqual(ships.apply_images(sh, imgs), 1)
+        self.assertEqual(ships.apply_images(sh, imgs), 0)
+        self.assertEqual(ships.apply_images(sh, {}), 0)
+        self.assertEqual(sh[1]["img"], "cd" * 32)
+
 
 if __name__ == "__main__":
     unittest.main()

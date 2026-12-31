@@ -39,6 +39,7 @@ npm run build
 | 弹道模型（落弹时间、穿甲弹穿深） | [jcw780/wows_shell](https://github.com/jcw780/wows_shell)（MIT） |
 | 主炮 / 副炮前后齐射角、鱼雷前后最小射界、主炮落角 | [浩舰](https://iwarship.net/wowsdb/)（游戏参数里没有炮塔、发射管朝向，算不出来，直接用浩舰的值） |
 | 俄文船名、战绩 | 俄服官网接口 vortex.korabli.su |
+| 详情页船图 | 官网舰船列表的 `icons.large`，网页直接从 glossary.korabli.su 加载，不进仓库 |
 | PR 期望值 | [wows-numbers](https://wows-numbers.com)（国际服数据，俄服独有的船没有） |
 | 单船榜 | yuyuko（只含它收录的账号，不是全服） |
 

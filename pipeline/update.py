@@ -214,6 +214,8 @@ def main():
         if not ru:
             ru = {s["id"]: s["ru"] for s in old_ships if s.get("ru")}
         current = ships.build(paths["gp"], paths["mo"], os.path.join(HERE, "armor_materials.json"), ru)
+        # 船图：官网接口没连上就沿用上一版的
+        ships.apply_images(current, ships.load_images(paths.get("ru")) or {s["id"]: s["img"] for s in old_ships if s.get("img")})
         check_ships(current, old_ships)
         add_citadel(current, old_ships, os.path.join(work, "splash"))
         iw_used = add_iwarship(current, old_ships, work, iw_ver)
@@ -245,6 +247,18 @@ def main():
                 print("浩舰数据换了版本（%d），补充的数据没有变化" % iw_used)
     else:
         print("舰船数据没有变化（%s）" % meta.get("gameVersion"))
+
+    # ---- 船图地址：每天对一遍。官方换图后地址里的校验码会变，旧地址可能打不开，游戏数据没变也要跟着改
+    imgs = ships.load_images(paths.get("ru"))
+    if current and imgs:
+        fresh = copy.deepcopy(current)
+        n = ships.apply_images(fresh, imgs)
+        if n:
+            current = fresh
+            ships.write_ships(ships_path, current, old.get("version") or meta.get("gameVersion") or "", with_plates=False)
+            meta["shipsUpdated"] = now
+            changes.append("船图地址更新 %d 艘" % n)
+            print("船图地址已更新：%d 艘" % n)
 
     # ---- PR 期望值（每 7 天一次）
     last = meta.get("prChecked")

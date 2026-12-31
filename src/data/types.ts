@@ -189,6 +189,8 @@ export interface Ship {
   key: string;
   zh: string;
   ru?: string;
+  /** 官网船图的校验码（vehicle/large/<idx>_<img>.png），见 components/ShipArt.tsx */
+  img?: string;
   tier: number;
   type: ShipType;
   typeZh: string;

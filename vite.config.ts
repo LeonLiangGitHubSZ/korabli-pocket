@@ -42,6 +42,16 @@ export default defineConfig({
         // 舰船数据（data/*.json）也进离线缓存：没网也能对比
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,json}"],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // 官网船图：地址带校验码、换图就换地址，所以看过的直接用缓存（只留最近 80 张），没网也能看
+        runtimeCaching: [{
+          urlPattern: /^https:\/\/glossary\.korabli\.su\/icons\/vehicle\/large\//,
+          handler: "CacheFirst",
+          options: {
+            cacheName: "ship-art",
+            expiration: { maxEntries: 80, maxAgeSeconds: 90 * 24 * 3600 },
+            cacheableResponse: { statuses: [0, 200] },
+          },
+        }],
       },
     }),
   ],

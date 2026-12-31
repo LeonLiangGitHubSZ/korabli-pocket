@@ -39,7 +39,7 @@ DEFAULT_UW_COEFF = 0.333      # 鱼雷防护基准：floodNodes[0][0] 等于它�
 PORT_SHIP_TIME_SCALE = 2.61   # 港口显示转舵时间 = 原始值 × 2 / 2.61（游戏代码常量）
 TICKS_PER_SECOND = 7          # 黑云伤害 = bubbleDamage × 每秒 7 个服务器帧
 SHIP_MODEL_TO_M = 15.0        # 船体模型坐标 1 单位 ≈ 15 米（landaire/wows-toolkit 实测，误差约 ±3%）；水线在 y = 0
-SCHEMA = 6                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
+SCHEMA = 7                    # ships.json 结构版本：改了生成逻辑就加 1，每日任务会据此重建（游戏数据没变也重建）
 DEFAULT_FORSAG_MAX_SPEED = 2.5  # 引擎“起步加力”默认只到 2.5 节（几乎没有效果），比它大才算弹射起步
 
 NATION_ZH = {
@@ -1093,6 +1093,35 @@ def load_ru_names(path: str | None) -> dict[int, str]:
                 if name:
                     out[int(vid)] = name
     return out
+
+
+IMG_RE = re.compile(r"vehicle/large/(\w+?)_([0-9a-f]{64})\.png")
+
+
+def load_images(path: str | None) -> dict[int, str]:
+    """官网 vortex 舰船列表里的大图（icons.large，870×512 透明底的港口渲染图）。
+
+    路径是 vehicle/large/<船的编号>_<64 位校验码>.png，换图校验码就变，不带校验码的地址打不开。
+    只存校验码（编号和 ships.json 的 idx 一致，对不上的不收）；网页拼成 glossary.korabli.su/icons/ 下的地址直接加载，图不进仓库。"""
+    out: dict[int, str] = {}
+    if path and os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            for vid, v in json.load(fh)["data"].items():
+                m = IMG_RE.fullmatch(((v.get("icons") or {}).get("large")) or "")
+                if m and m.group(1) == (v.get("name") or "").split("_")[0]:
+                    out[int(vid)] = m.group(2)
+    return out
+
+
+def apply_images(ships: list[dict], imgs: dict[int, str]) -> int:
+    """把船图校验码写进每艘船的 img，返回改了几艘。imgs 为空（接口没连上）时不动，沿用上一版。"""
+    n = 0
+    for s in ships:
+        h = imgs.get(s["id"])
+        if h and s.get("img") != h:
+            s["img"] = h
+            n += 1
+    return n
 
 
 def build(gp_path: str, mo_path: str, materials_path: str, ru_names: dict[int, str] | None = None, debug=False):

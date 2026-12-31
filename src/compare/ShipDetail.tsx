@@ -1,6 +1,7 @@
 // 单船详情：船体（分区血量、弹射起步）、装甲（核心区位置、逐块厚度）、武器（散布公式、弹道）、作战指令、消耗品
 import type { ReactNode } from "react";
 import { Sheet } from "../components/Sheet";
+import { ShipArt } from "../components/ShipArt";
 import { ShipName } from "../components/ShipName";
 import { loadPlates, useAsync } from "../data/load";
 import type { ArmorKey, Dispersion, HitLocation, MainBattery, Plate, Rage, Shell, Ship } from "../data/types";
@@ -238,6 +239,7 @@ export function ShipDetail({ ship: s, onClose }: { ship: Ship; onClose: () => vo
   const h = s.hull;
   return (
     <Sheet title={<ShipName ship={s} ru />} onClose={onClose}>
+      <ShipArt ship={s} name={s.zh} />
       <div className="meta-tags">
         {[s.typeZh, s.nationZh, s.groupZh, "满级配件"].map((x) => <span key={x}>{x}</span>)}
       </div>

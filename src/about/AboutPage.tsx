@@ -40,6 +40,7 @@ export function AboutPage({ store }: { store: ShipStore }) {
           <li>弹道模型（落弹时间、穿甲弹穿深）：jcw780/wows_shell（MIT）。</li>
           <li>主炮 / 副炮前后齐射角、鱼雷前后最小射界、主炮落角：浩舰（iwarship.net）。游戏参数里没有炮塔、发射管朝向，算不出来，直接用浩舰的值。</li>
           <li>俄文船名、战绩：俄服官网接口 vortex.korabli.su。</li>
+          <li>详情页的船图：俄服官网舰船列表里的大图，直接从官网图片服务器 glossary.korabli.su 加载，图片版权归 Lesta Games。</li>
           <li>PR 期望值：wows-numbers（国际服数据，俄服独有的船没有）。</li>
           <li>单船榜：yuyuko（只含它收录的账号，不是全服）。</li>
         </ol>
