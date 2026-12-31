@@ -191,6 +191,8 @@ export interface Ship {
   ru?: string;
   /** 官网船图的校验码（vehicle/large/<idx>_<img>.png），见 components/ShipArt.tsx */
   img?: string;
+  /** 官方商店插画的文件名（armory/images/ 下，2560×1440 jpg），只有在商店上架过的船才有 */
+  art?: string[];
   tier: number;
   type: ShipType;
   typeZh: string;

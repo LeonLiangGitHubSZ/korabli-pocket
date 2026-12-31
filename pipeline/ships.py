@@ -1113,6 +1113,45 @@ def load_images(path: str | None) -> dict[int, str]:
     return out
 
 
+ART_RE = re.compile(r"https://ops-media\.korabli\.su/armory/images/([\w.-]+?\.[0-9a-f]{32}\.jpg)")
+ART_KEEP = 4  # 每艘船最多留几张插画（新的在后面）
+
+
+def armory_art(state: dict) -> dict[int, list[str]]:
+    """官方商店里单船商品的宣传插画（icons.innerBackground，2560×1440 的 jpg）。
+
+    只收主商品是一艘船的商品（entitlements 里 isPrimary 的 ship 只有一个，identifier = 船的 ID）。
+    同一艘船的几个商品（比如金币版、煤炭版）插画常常一样：按文件名里的 32 位校验码去重。只存文件名。"""
+    out: dict[int, list[str]] = {}
+    for b in ((state.get("content") or {}).get("bundles") or {}).values():
+        sh = [e for e in (b.get("entitlements") or []) if e.get("type") == "ship" and e.get("isPrimary")]
+        if len(sh) != 1 or not str(sh[0].get("identifier") or "").isdigit():
+            continue
+        m = ART_RE.fullmatch(((b.get("icons") or {}).get("innerBackground")) or "")
+        if not m:
+            continue
+        lst = out.setdefault(int(sh[0]["identifier"]), [])
+        if m.group(1).rsplit(".", 2)[1] not in {x.rsplit(".", 2)[1] for x in lst}:
+            lst.append(m.group(1))
+    return out
+
+
+def merge_art(ships: list[dict], art: dict[int, list[str]]) -> int:
+    """把商店插画并进每艘船的 art（累积：商品下架了也保留，商店轮换上架的会越收越多），返回改了几艘。"""
+    n = 0
+    for s in ships:
+        new = art.get(s["id"])
+        if not new:
+            continue
+        old = list(s.get("art") or [])
+        seen = {x.rsplit(".", 2)[1] for x in old}
+        add = [x for x in new if x.rsplit(".", 2)[1] not in seen]
+        if add:
+            s["art"] = (old + add)[-ART_KEEP:]
+            n += 1
+    return n
+
+
 def apply_images(ships: list[dict], imgs: dict[int, str]) -> int:
     """把船图校验码写进每艘船的 img，返回改了几艘。imgs 为空（接口没连上）时不动，沿用上一版。"""
     n = 0

@@ -51,6 +51,15 @@ export default defineConfig({
             expiration: { maxEntries: 80, maxAgeSeconds: 90 * 24 * 3600 },
             cacheableResponse: { statuses: [0, 200] },
           },
+        }, {
+          // 商店插画：2560×1440 的 jpg，每张几百 KB，只留最近 30 张
+          urlPattern: /^https:\/\/ops-media\.korabli\.su\/armory\/images\//,
+          handler: "CacheFirst",
+          options: {
+            cacheName: "ship-armory-art",
+            expiration: { maxEntries: 30, maxAgeSeconds: 90 * 24 * 3600 },
+            cacheableResponse: { statuses: [0, 200] },
+          },
         }],
       },
     }),

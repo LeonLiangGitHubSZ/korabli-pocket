@@ -216,6 +216,7 @@ def main():
         current = ships.build(paths["gp"], paths["mo"], os.path.join(HERE, "armor_materials.json"), ru)
         # 船图：官网接口没连上就沿用上一版的
         ships.apply_images(current, ships.load_images(paths.get("ru")) or {s["id"]: s["img"] for s in old_ships if s.get("img")})
+        ships.merge_art(current, {s["id"]: s["art"] for s in old_ships if s.get("art")})  # 商店插画是累积的，重建时先接上上一版
         check_ships(current, old_ships)
         add_citadel(current, old_ships, os.path.join(work, "splash"))
         iw_used = add_iwarship(current, old_ships, work, iw_ver)
@@ -249,16 +250,26 @@ def main():
         print("舰船数据没有变化（%s）" % meta.get("gameVersion"))
 
     # ---- 船图地址：每天对一遍。官方换图后地址里的校验码会变，旧地址可能打不开，游戏数据没变也要跟着改
-    imgs = ships.load_images(paths.get("ru"))
-    if current and imgs:
+    # ---- 商店插画：每天看一遍官方商店，新上架的船把插画收进来（累积，下架不删）
+    if current:
         fresh = copy.deepcopy(current)
-        n = ships.apply_images(fresh, imgs)
-        if n:
+        n_img = ships.apply_images(fresh, ships.load_images(paths.get("ru")))
+        try:
+            art = ships.armory_art(sources.armory_state())
+            print("官方商店插画：%d 艘" % len(art))
+        except Exception as e:  # 商店连不上就下次再收
+            art = {}
+            print("官方商店读取失败（插画沿用上一版）：%s" % e)
+        n_art = ships.merge_art(fresh, art)
+        if n_img or n_art:
             current = fresh
-            ships.write_ships(ships_path, current, old.get("version") or meta.get("gameVersion") or "", with_plates=False)
+            ships.write_ships(ships_path, current, meta.get("gameVersion") or old.get("version") or "", with_plates=False)
             meta["shipsUpdated"] = now
-            changes.append("船图地址更新 %d 艘" % n)
-            print("船图地址已更新：%d 艘" % n)
+            if n_img:
+                changes.append("船图地址更新 %d 艘" % n_img)
+            if n_art:
+                changes.append("商店插画新增 %d 艘" % n_art)
+            print("船图地址更新 %d 艘，商店插画新增 %d 艘" % (n_img, n_art))
 
     # ---- PR 期望值（每 7 天一次）
     last = meta.get("prChecked")

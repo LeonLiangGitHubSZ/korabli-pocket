@@ -21,6 +21,9 @@ PR_EXPECTED_URL = "https://api.wows-numbers.com/personal/rating/expected/json/"
 # 浩舰数据库（iwarship.net）：主炮前后齐射角。炮塔朝向在游戏模型里，GameParams 没有，主人同意直接用浩舰的值
 IW_BASE = "https://iwarship.net/wowsdb/"
 IW_MAX_BYTES = 64 << 20  # 舰船详情约 7 MB
+# 俄服官方商店（Armory）：金币船 / 特殊船商品的宣传插画（2560×1440）。页面里内嵌商品数据（const _state = {...}）
+ARMORY_URL = "https://armory.korabli.su/ru/"
+ARMORY_MAX_BYTES = 16 << 20  # 页面约 2 MB
 
 
 def get(url: str, headers: dict | None = None, timeout: int = 180, limit: int | None = None) -> bytes:
@@ -109,6 +112,16 @@ def download_splash(jobs: list[tuple[str, str]], out_dir: str, workers: int = 8)
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         return sum(1 for ok in ex.map(one, todo) if ok)
+
+
+def armory_state() -> dict:
+    """官方商店页面内嵌的商品数据（只解析 JSON，不执行页面里的脚本）。"""
+    html = get(ARMORY_URL, timeout=120, limit=ARMORY_MAX_BYTES).decode("utf-8")
+    key = "const _state = "
+    i = html.find(key)
+    if i < 0:
+        raise ValueError("商店页面里没找到商品数据")
+    return json.JSONDecoder().raw_decode(html, i + len(key))[0]
 
 
 def iwarship_version() -> int | None:

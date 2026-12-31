@@ -467,6 +467,13 @@ class DataTest(unittest.TestCase):
             self.assertTrue(s["zh"], s["key"])
             self.assertTrue(s["cons"], s["key"])
 
+    def test_art(self):
+        with_art = [s for s in self.data["ships"] if s.get("art")]
+        self.assertGreater(len(with_art), 100)
+        for s in with_art:
+            for x in s["art"]:
+                self.assertRegex(x, r"^[\w.-]+\.[0-9a-f]{32}\.jpg$", s["key"])
+
     def test_images(self):
         for s in self.data["ships"]:
             self.assertRegex(s.get("img") or "", r"^[0-9a-f]{64}$", s["key"])
@@ -493,6 +500,34 @@ class ImageTest(unittest.TestCase):
         self.assertEqual(ships.apply_images(sh, imgs), 0)
         self.assertEqual(ships.apply_images(sh, {}), 0)
         self.assertEqual(sh[1]["img"], "cd" * 32)
+
+
+class ArtTest(unittest.TestCase):
+    """商店插画：只收单船商品、按校验码去重、累积不删、每艘最多 ART_KEEP 张。"""
+
+    def test_armory_and_merge(self):
+        base = "https://ops-media.korabli.su/armory/images/"
+        def bundle(sid, name, h, primary=True, extra=()):
+            ents = [{"type": "ship", "identifier": str(sid), "isPrimary": primary}, *extra]
+            return {"entitlements": ents, "icons": {"innerBackground": base + "%s_image_inner_background.%s.jpg" % (name, h * 32)}}
+        state = {"content": {"bundles": {
+            "1": bundle(10, "259_A_Gold_Ship", "a"),
+            "2": bundle(10, "259_A_Coal_Ship", "a"),          # 同一张图换了文件名：去重
+            "3": bundle(11, "259_B_Ship", "b", primary=False),  # 船不是主商品：不收
+            "4": bundle(12, "259_C_Ship", "c", extra=[{"type": "ship", "identifier": "13", "isPrimary": True}]),  # 一次卖两艘：不收
+            "5": {"entitlements": [{"type": "ship", "identifier": "14", "isPrimary": True}], "icons": {"innerBackground": "https://evil.example/x.jpg"}},
+        }}}
+        art = ships.armory_art(state)
+        self.assertEqual(art, {10: ["259_A_Gold_Ship_image_inner_background.%s.jpg" % ("a" * 32)]})
+        sh = [{"id": 10}, {"id": 20, "art": ["old.%s.jpg" % ("d" * 32)]}]
+        self.assertEqual(ships.merge_art(sh, art), 1)
+        self.assertEqual(ships.merge_art(sh, art), 0)
+        self.assertEqual(ships.merge_art(sh, {}), 0)
+        self.assertEqual(sh[1]["art"], ["old.%s.jpg" % ("d" * 32)])
+        many = {10: ["n%d.%s.jpg" % (i, str(i) * 32) for i in range(1, 7)]}
+        ships.merge_art(sh, many)
+        self.assertEqual(len(sh[0]["art"]), ships.ART_KEEP)
+        self.assertTrue(sh[0]["art"][-1].startswith("n6."))
 
 
 if __name__ == "__main__":
