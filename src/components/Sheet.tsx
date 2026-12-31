@@ -13,12 +13,10 @@ export function Sheet({ title, onClose, head, children, closeText = "关闭" }: 
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    document.documentElement.classList.add("kp-sheet"); // 锁定竖屏转着的时候，滚动的是 #kp-scroll，也要停住
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
-      document.documentElement.classList.remove("kp-sheet");
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);

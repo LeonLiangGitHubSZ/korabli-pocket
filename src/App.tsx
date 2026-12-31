@@ -7,7 +7,6 @@ import { applyUpdate, onUpdateAvailable, updateAvailable } from "./pwa";
 import { StatsPage } from "./stats/StatsPage";
 import { TabIcon, type TabName } from "./components/Icons";
 import { Radar } from "./components/Scene";
-import { FRAME_ID, lockPortraitSaved, saveLockPortrait, SCROLL_ID, scrollToTop, useOrientationLock } from "./lib/orient";
 
 type Tab = TabName;
 const TABS: [Tab, string][] = [["compare", "对比"], ["stats", "战绩"], ["about", "关于"]];
@@ -46,22 +45,14 @@ export function App() {
   const tabsRef = useRef<HTMLElement>(null);
   useHeightVar(headerRef, "--top-h");
   useHeightVar(tabsRef, "--tabs-h");
-  // 锁定竖屏：开着的时候手机横过来，整页反向转 90°（见 lib/orient.ts）
-  const [lock, setLock] = useState(lockPortraitSaved);
-  useOrientationLock(lock);
-  const changeLock = (on: boolean) => {
-    setLock(on);
-    saveLockPortrait(on);
-  };
   const go = (t: Tab) => {
     setTab(t);
     save("tab", t);
-    scrollToTop();
+    window.scrollTo(0, 0);
   };
   const store = ships.value;
   return (
-    <div id={FRAME_ID}>
-    <div id={SCROLL_ID}>
+    <>
       <header className="top" ref={headerRef}>
         <Radar className="logo" blips={false} />
         <b>Korabli Pocket</b>
@@ -78,14 +69,13 @@ export function App() {
         {!store && !ships.error && <section className="card loading"><Radar /><span>正在读取舰船数据…</span></section>}
         {store && tab === "compare" && <ComparePage store={store} />}
         {store && tab === "stats" && <StatsPage store={store} />}
-        {store && tab === "about" && <AboutPage store={store} lock={lock} onLock={changeLock} />}
+        {store && tab === "about" && <AboutPage store={store} />}
       </main>
       <nav className="tabs" ref={tabsRef}>
         {TABS.map(([k, label]) => (
           <button key={k} className={tab === k ? "on" : ""} onClick={() => go(k)}><TabIcon name={k} />{label}</button>
         ))}
       </nav>
-    </div>
-    </div>
+    </>
   );
 }

@@ -6,7 +6,6 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type WheelEvent as RWheelEvent } from "react";
 import { createPortal } from "react-dom";
 import type { Ship } from "../data/types";
-import { portalRoot, toLocal } from "../lib/orient";
 
 export const RENDER_HOST = "https://glossary.korabli.su/icons/vehicle/large/";
 export const ARMORY_HOST = "https://ops-media.korabli.su/armory/images/";
@@ -80,11 +79,10 @@ function Lightbox({ slides, start, alt, onFail, onClose }: { slides: Slide[]; st
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  /** 相对舞台中心的坐标（锁定竖屏转着的时候先换成页面里的方向） */
+  /** 相对舞台中心的坐标 */
   const rel = (e: { clientX: number; clientY: number }): Pt => {
     const r = stage.current!.getBoundingClientRect();
-    const p = toLocal(e.clientX, e.clientY), c = toLocal(r.left + r.width / 2, r.top + r.height / 2);
-    return { x: p.x - c.x, y: p.y - c.y };
+    return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
   };
   /** 限制拖动范围：图片边缘不离开舞台；缩回 1 倍就居中 */
   const clamp = (nv: View): View => {
@@ -206,6 +204,6 @@ function Lightbox({ slides, start, alt, onFail, onClose }: { slides: Slide[]; st
         <button type="button" className="btn art-close" onClick={onClose}>关闭</button>
       </div>
     </div>,
-    portalRoot(),
+    document.body,
   );
 }

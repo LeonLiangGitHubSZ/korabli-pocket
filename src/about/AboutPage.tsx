@@ -6,7 +6,7 @@ import { Scene } from "../components/Scene";
 
 const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "—");
 
-export function AboutPage({ store, lock, onLock }: { store: ShipStore; lock: boolean; onLock: (on: boolean) => void }) {
+export function AboutPage({ store }: { store: ShipStore }) {
   const meta = useAsync(loadMeta).value;
   const [check, setCheck] = useState("");
   return (
@@ -29,18 +29,6 @@ export function AboutPage({ store, lock, onLock }: { store: ShipStore; lock: boo
           {check && <span className="muted">{check}</span>}
         </div>
         <p className="muted">游戏每次更新后，舰船数据会在一天内自动更新。添加到主屏幕后像 App 一样使用，没网时对比功能照常可用。</p>
-      </section>
-
-      <section className="card">
-        <h2>显示</h2>
-        <label className="set-row">
-          <span className="switch"><input type="checkbox" checked={lock} onChange={(e) => onLock(e.target.checked)} /><span /></span>
-          <span>
-            <b>锁定竖屏</b>
-            <span className="muted">手机横过来时页面保持竖屏的样子，不跟着转。</span>
-          </span>
-        </label>
-        <p className="muted">iPhone 不允许网页应用调用系统的方向锁定，这里是把页面反向转回来。想让所有 App 都不转，可以从右上角下拉打开控制中心，点“竖排方向锁定”。</p>
       </section>
 
       <section className="card">
